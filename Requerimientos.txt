@@ -1,0 +1,147 @@
+Documento de Requerimientos de Software: Sistema de Gestión "Helder's"
+Versión: 2.1 Fecha: 13 de agosto de 2026
+1. Introducción
+1.1. Propósito
+El propósito de este documento es definir de manera integral los requerimientos funcionales y no funcionales para el desarrollo de la aplicación web "Sistema de Gestión para Helder's". El sistema busca optimizar la gestión de inventario , agilizar los procesos de facturación y centralizar la generación de diversos documentos comerciales y personales.
+1.2. Alcance del Sistema
+El proyecto consiste en el diseño y desarrollo de una aplicación web para la gestión integral de las operaciones comerciales de "Helder's, Todo en un solo lugar". El sistema abarcará las siguientes áreas funcionales clave:
+•	Gestión de Inventario: Control de productos, servicios y compras a proveedores.
+•	Ventas y Facturación: Creación de facturas, notas de entrega y presupuestos.
+•	Generación de Documentos: Emisión automatizada de constancias y referencias.
+•	Administración y Configuración: Gestión de usuarios, roles y datos del negocio.
+1.3. Perfiles de Usuario y Roles
+El sistema contará con roles de usuario con diferentes niveles de acceso para garantizar la seguridad y la correcta distribución de tareas.
+Rol	Usuario (Inicial)	Contraseña (Inicial)	Módulos y Permisos Permitidos
+Administrador	Admin	Admin123	Acceso completo a todas las funcionalidades del sistema, incluyendo configuración y gestión de usuarios.
+Usuario	User	User123	Acceso a los módulos de Facturación, Nota de Entrega, Gestión de Clientes y Generación de Constancias.
+				
+________________________________________
+
+Rol: Administrador
+Este es el rol con el nivel más alto de acceso y control sobre el sistema.
+•	Credenciales Iniciales:
+o	Usuario: Admin 
+o	Contraseña: Admin123 
+•	Permisos y Funciones Clave:
+o	Tendrá acceso total a todos los módulos del sistema.
+o	Gestión exclusiva del Módulo de Inventario, incluyendo registro de productos, servicios, facturas de compra y pedidos a proveedores.
+o	Acceso exclusivo al Módulo de Configuración para gestionar los datos del negocio y las cuentas de otros usuarios.
+o	Capacidad para gestionar y procesar el cobro de facturas a crédito (Cuentas por Cobrar).
+o	Acceso al módulo de Consultas y Reportes.
+o	Gestión (crear, modificar, eliminar) de las cuentas del "Rol Usuario".
+Rol: Usuario
+Este rol está enfocado en las operaciones diarias de venta y gestión de documentos de cara al cliente.
+•	Credenciales Iniciales:
+o	Usuario: User 
+o	Contraseña: User123 
+•	Módulos Permitidos:
+o	Facturación: Podrá generar facturas y notas de entrega.
+o	Gestión de Clientes: Podrá registrar y modificar la información de los clientes.
+o	Generación de Constancias: Tendrá acceso a la creación de todos los tipos de constancias (personales, comerciales, de consejo comunal).
+•	Restricciones de Acceso:
+o	No tendrá acceso al Módulo de Inventario.
+o	No tendrá acceso al Módulo de Consultas y Reportes.
+o	No tendrá acceso al Módulo de Configuración.
+2. Requerimientos Funcionales (RF)
+RF-01: Gestión de Autenticación y Acceso
+•	RF-01.1: El sistema debe permitir a los usuarios iniciar sesión mediante un nombre de usuario y contraseña.
+•	RF-01.2: El acceso a los módulos y funciones estará restringido según el rol del usuario.
+RF-02: Módulo de Gestión de Inventario (Exclusivo para Administrador )
+•	RF-02.1: Codificación Automática de Ítems
+o	Productos: El sistema generará un código automático con el formato [Letra de Departamento][###]. La letra representa el departamento y los números son un consecutivo de 3 dígitos por cada departamento.
+	Departamentos: 
+P (Papelería), D (Deportivo), J (Juguetería), M (Maquillaje/Cosméticos), E (Electrónica), R (Ropa), C (Confitería), O (Otros).
+o	Servicios: El código se generará con el formato S[Letra de Departamento][###].
+•	RF-02.2: Registrar Factura de Compra
+o	Permitirá el ingreso en lote de productos asociados a una misma factura de proveedor.
+o	Datos Requeridos: Proveedor, Número de Factura, Fecha de Factura, Nombre del Producto, Cantidad, Precio de Compra, Impuesto de Compra (%), Precio de Venta (Detal, Mayor, Mayor-Mayor), Impuesto de Venta (%).
+o	Si un producto está exento de impuesto, se agregará (E) al final de su nombre.
+•	RF-02.3: Registrar Producto/Servicio Individual
+o	Permitirá agregar productos o servicios de forma individual.
+o	Se requerirán los mismos datos que en el registro por factura, con la opción de asociarlo a una compra existente o registrar una nueva.
+•	RF-02.4: Consultar y Modificar Inventario
+o	Permitirá buscar ítems por código, nombre o proveedor.
+o	Se podrán modificar los datos de cualquier producto o servicio existente.
+o	Permitirá exportar los listados de inventario a formatos PDF y Excel.
+•	RF-02.5: Realizar Pedido a Proveedor
+o	Permitirá seleccionar un proveedor y elegir productos de su catálogo para crear una orden de compra.
+o	El sistema deberá generar la orden en un archivo PDF listo para ser enviado por correo electrónico.
+•	RF-02.6: Alerta de Inventario Crítico
+o	Al registrar un producto, el administrador podrá definir una cantidad de "Inventario Crítico". El sistema deberá generar una alerta cuando el stock alcance este nivel.
+RF-03: Módulo de Ventas y Facturación
+•	RF-03.1: Generar Nota de Entrega / Presupuesto
+o	Permitirá crear cotizaciones para clientes, que pueden ser guardadas e importadas posteriormente para generar una factura.
+o	Datos Requeridos: Datos del Cliente, Producto, Cantidad y Precio.
+•	RF-03.2: Generar Factura
+o	Se podrá crear una factura desde cero o importando los datos de una nota de entrega/presupuesto existente.
+o	Gestión de Clientes: Si el cliente no existe, el sistema permitirá crearlo o modificarlo directamente desde esta interfaz.
+o	Niveles de Precio: Por defecto, se usará el precio "al detal". Un usuario autorizado podrá cambiarlo a "mayor" o "mayor-mayor".
+o	Correlativo de Factura: El número de factura se asignará únicamente al momento de procesar el pago, para asegurar el correlativo sin saltos. El administrador podrá definir el número de inicio (actualmente en 003985).
+o	Gestión de Cajas: Se deberá seleccionar la caja donde se procesa el pago (ej. Estación de Trabajo, Caja Administrativa).
+•	RF-03.3: Cuentas por Cobrar
+o	El administrador tendrá una interfaz para visualizar y gestionar las facturas a crédito enviadas a la "Caja Administrativa", y marcarlas como pagadas.
+•	RF-03.4: Medios de Pago
+o	El sistema debe permitir registrar pagos combinados, utilizando múltiples métodos para una sola transacción (ej. parte en Efectivo, parte en Pago Móvil, transferencias, Tarjeta(Debito o Credito)).
+•	RF-03.5: Consultar Documentos
+o	Debe existir un historial de búsqueda para consultar facturas y notas de entrega generadas.
+RF-04: Módulo de Gestión de Clientes
+•	RF-04.1: El sistema tendrá una base de datos centralizada de clientes.
+•	RF-04.2: Datos Requeridos: Nombres y Apellidos, Cédula de Identidad (con selector de tipo: V, E, P), RIF, Estado Civil, Dirección, Teléfono, Correo Electrónico y un campo de Observaciones.
+•	RF-04.3: La función de búsqueda principal será por Cédula de Identidad.
+RF-05: Módulo de Generación de Constancias
+•	RF-05.1: Bases de Datos de Soporte
+o	Registro de Comercios: Se registrarán los datos de las empresas emisoras, incluyendo RIF, Nombre, Dirección, Representante Legal, Logos y Firmantes autorizados con sus cargos.
+o	Registro de Consejos Comunales: Se registrarán los datos de los consejos comunales, incluyendo RIF, Nombre, Dirección, Representante Legal, Logos y hasta 5 firmantes autorizados con sus cargos.
+•	RF-05.2: Tipos de Constancias Generadas en PDF
+o	Consejo Comunal: Constancia de Residencia , Soltería , Concubinato , Carta Aval de Propiedad y una constancia de formato libre.
+o	Comerciales: Referencia Comercial y Constancia de Trabajo.
+o	Personales: Referencia Personal.
+•	RF-05.3: Branding de Documentos
+o	Todos los documentos generados deben incluir el pie de página "Realizado en Helder's" y un numero o código de referencia.
+o	El pie de página también deberá mostrar un código QR que enlace a una URL configurable por el administrador.
+RF-06: Módulo de Configuración (Exclusivo para Administrador )
+•	RF-06.1: Datos del Negocio: Interfaz para configurar la información oficial de "Helder's" que aparecerá en los documentos.
+•	RF-06.2: Gestión de Usuarios: El administrador podrá crear, modificar y eliminar las cuentas de usuario y asignar roles.
+•	RF-06.3: Consultas y Reportes: Módulo para generar reportes clave del negocio, como ventas por día, inventario, etc..
+RF-07: Módulo de Productividad (Gestor de Tareas)
+•	RF-07.1: El sistema debe permitir crear, editar y eliminar tareas con: nombre, detalle, fecha límite y usuarios asignados.
+•	RF-07.2: Las tareas deberán organizarse en un tablero tipo Kanban con estados mínimos: Pendiente, En Progreso y Completada.
+•	RF-07.3: El usuario deberá poder mover tareas entre columnas para actualizar su estado.
+RF-08: Gestión Multi-Moneda de Precios
+•	RF-08.1: El sistema debe permitir configurar y actualizar tasas de conversión USD→Bs. y USD→COP.
+•	RF-08.2: Los precios de productos y servicios deberán visualizarse automáticamente en USD, Bs. y COP según las tasas vigentes.
+•	RF-08.3: El sistema deberá conservar localmente la última tasa configurada para mantener continuidad operativa.
+RF-09: Flujo Operativo de Clientes en Modal
+•	RF-09.1: Desde facturación, nota de entrega, constancias y configuración, el usuario deberá poder abrir un modal único para registrar clientes.
+•	RF-09.2: Al registrar un cliente desde modal, la información deberá estar disponible de inmediato para selección en formularios activos.
+RF-10: Consulta Operativa de Documentos y Cobros
+•	RF-10.1: El sistema deberá permitir filtrar documentos de ventas por fecha y tipo (factura, nota de entrega, presupuesto).
+•	RF-10.2: El sistema deberá permitir filtrar cuentas por cobrar por fecha y estatus (pendiente/pagada).
+•	RF-10.3: El sistema deberá permitir registrar seguimiento de cobro (fecha, observación y nuevo plazo opcional).
+RF-11: Reglas de Integridad de Formularios (Preparación para Backend)
+•	RF-11.1: Todos los elementos de formulario deberán tener atributo id único en todo el documento HTML.
+•	RF-11.2: Todo label con atributo for deberá apuntar a un id existente y único.
+•	RF-11.3: Los grupos de radio deberán usar atributo name específico por contexto de formulario para evitar colisiones de selección entre módulos distintos.
+•	RF-11.4: Se deberá establecer convención de nomenclatura para ids por módulo (ejemplo: prefijo por contexto) para prevenir choques en vistas monolíticas.
+•	RF-11.5: Para integración backend, cada campo de entrada deberá incluir atributo name alineado al contrato de API/BD, manteniendo separación entre id (UI) y name (payload).
+________________________________________
+3. Requerimientos No Funcionales (RNF)
+•	RNF-01: Rendimiento
+o	Las búsquedas de productos, clientes y documentos deben retornar resultados en menos de 2 segundos.
+o	La generación de cualquier documento en formato PDF no debe tardar más de 5 segundos.
+•	RNF-02: Usabilidad
+o	La interfaz debe ser intuitiva, limpia y completamente en español.
+o	El sistema debe ser compatible con las últimas versiones de los navegadores Google Chrome, Mozilla Firefox y Microsoft Edge.
+o	Los usuarios deben poder personalizar sus propios atajos en el dashboard para acceder rápidamente a las funciones que más utilizan.
+•	RNF-03: Seguridad
+o	Las contraseñas de los usuarios deben almacenarse de forma encriptada en la base de datos.
+o	Un usuario solo podrá acceder a los módulos e información permitidos por su rol asignado.
+•	RNF-04: Auditoría (Logs)
+o	El sistema debe registrar un log de todas las acciones críticas (ej. modificaciones de inventario, ventas, cambios en configuración), guardando el usuario, la fecha y la acción realizada.
+•	RNF-05: Accesibilidad y Semántica de Formularios
+o	Los formularios deben mantener asociación semántica correcta entre labels y controles para mejorar accesibilidad y reducir errores de automatización.
+o	Los ids y nombres de campos deben ser estables entre versiones para no romper integraciones frontend-backend ni pruebas automatizadas.
+•	RNF-06: Mantenibilidad de Frontend
+o	El frontend deberá evitar duplicidad de identificadores y estructuras redundantes (por ejemplo, modales duplicados) en una misma vista.
+o	Las convenciones de clases CSS deberán ser consistentes y documentadas para permitir refactorización segura.
+________________________________________
