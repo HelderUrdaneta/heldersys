@@ -524,3 +524,40 @@ body {
 .kanban-task.border-warning {
     border-color: #ffc107 !important;
 }
+
+/* ===== Pantalla de inicio de sesion ===== */
+.login-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    overflow-y: auto;
+}
+
+.login-screen.d-none {
+    display: none !important;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 380px;
+    padding: 2rem;
+    background: #fff;
+    border-radius: 0.75rem;
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.3);
+}
+
+.login-logo {
+    max-width: 110px;
+    height: auto;
+}
+
+@media (max-width: 576px) {
+    .login-card {
+        padding: 1.5rem;
+    }
+}

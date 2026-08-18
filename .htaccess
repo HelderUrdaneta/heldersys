@@ -1,0 +1,11 @@
+DirectoryIndex index.php index.html
+
+# Sin listado de directorios: si falta el indice, responde 403 en lugar de exponer los archivos.
+Options -Indexes
+
+# Los scripts SQL y de configuracion no deben servirse por HTTP.
+<FilesMatch "\.(sql|md|txt|docx)$">
+    Require all denied
+</FilesMatch>
+
+RedirectMatch 403 ^/heldersys/database/

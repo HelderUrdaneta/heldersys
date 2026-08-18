@@ -1,37 +1,210 @@
+/*
+ * js/script.js
+ *
+ * Funciones globales para UI: gestión de formularios, subida de archivos y
+ * post-procesos para organizaciones (firmantes, logos). Puntos a revisar
+ * cuando ocurren errores: rutas API (BASE), funciones de compatibilidad
+ * (apiGet/apiPut) y el manejo de respuestas JSON (espera clave 'datos').
+ */
 
-// --- Cargar datos de ejemplo en la tabla de inventario para pruebas ---
+// La tabla de inventario la sirve Tablas.inventario (js/tablas.js) desde la API.
 function cargarInventarioEjemplo() {
-    const tbody = document.getElementById('tbody_inventario');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-
-    inventarioEjemplo.forEach(item => {
-        const tr = document.createElement('tr');
-        tr.setAttribute('data-preciousd', item.detal);
-        tr.innerHTML = `
-            <td>${item.codigo}</td>
-            <td><img src="${item.img}" class="product-img" alt="${item.nombre}" style="max-width:48px;max-height:48px;"></td>
-            <td>${item.nombre}</td>
-            <td>${item.descripcion}</td>
-            <td>${item.stock}</td>
-            <td>$${item.detal.toFixed(2)}</td>
-            <td>
-                <button class="btn btn-sm btn-info btn-action" title="Ver Detalle" data-bs-toggle="modal" data-bs-target="#detalleProductoModal" onclick="mostrarDetalleProducto('${item.codigo}')"><i class="fas fa-eye"></i></button>
-                <button class="btn btn-sm btn-primary btn-action" title="Editar" onclick="editarProducto('${item.codigo}')"><i class="fas fa-edit"></i></button>
-                <button class="btn btn-sm btn-danger btn-action btn-eliminar-inv" title="Eliminar" data-codigo="${item.codigo}"><i class="fas fa-trash"></i></button>
-            </td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    // Asignar evento a los botones de eliminar
-    tbody.querySelectorAll('.btn-eliminar-inv').forEach(btn => {
-        btn.addEventListener('click', function() {
-            const codigo = this.getAttribute('data-codigo');
-            confirmarEliminarProducto(codigo);
-        });
-    });
+    Tablas.inventario.cargar(Tablas.inventario.pagina || 1);
 }
+
+// Compatibilidad: wrappers por si alguna parte antigua del código usa apiGet/apiPut
+window.apiGet = async (ruta) => await Api.get(ruta);
+window.apiPut = async (ruta, cuerpo) => await Api.put(ruta, cuerpo);
+// Upload helper that respects the API base (project may be in a subfolder) and forwards auth token
+window.apiUpload = async (ruta, formData) => {
+    const BASE = (window.HELDERSYS_API_BASE || new URL('api/', document.baseURI).href).replace(/\/$/, '');
+    const token = sessionStorage.getItem('heldersys.token');
+    const headers = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch(BASE + ruta, { method: 'POST', headers, body: formData });
+    return res;
+};
+
+async function postProcessOrganizacion(orgId, tipo) {
+    // Refresh full organización and refill form
+    try {
+        console.debug('postProcessOrganizacion start', { orgId, tipo });
+        // Antes de refrescar/rellenar el formulario, recolectar los valores actuales
+        // del representante y firmantes que el usuario pudo haber editado en la UI.
+        // Si hacemos un GET+render primero, sobreescribimos inputs y perdemos edits.
+        const firmantes = [];
+        for (let i = 1; i <= 4; i++) {
+            const buscarId = `buscar_firmante${i}_${tipo}`;
+            const cedulaId = `cedula_firmante${i}_${tipo}`;
+            const cargoId = `cargo_firmante${i}_${tipo}`;
+            const telefonoId = `telefono_firmante${i}_${tipo}`;
+
+            const buscarEl = document.getElementById(buscarId);
+            const cedulaEl = document.getElementById(cedulaId);
+            const cargoEl = document.getElementById(cargoId);
+            const telefonoEl = document.getElementById(telefonoId);
+
+            if (!buscarEl && !cedulaEl && !cargoEl && !telefonoEl) break;
+
+            const entry = {};
+            if (buscarEl && buscarEl.dataset && buscarEl.dataset.personaId) entry.persona_id = Number(buscarEl.dataset.personaId);
+            if (cedulaEl && cedulaEl.value) entry.documento = cedulaEl.value.trim();
+            if (cargoEl && cargoEl.value) entry.cargo = cargoEl.value.trim();
+            if (telefonoEl && telefonoEl.value) entry.telefono = telefonoEl.value.trim();
+            if (buscarEl && buscarEl.value) entry.nombre = buscarEl.value.trim();
+            if (Object.keys(entry).length) firmantes.push(entry);
+        }
+        const repHiddenTop = document.getElementById(`representante_persona_id_${tipo}`);
+        const repInputTop = document.getElementById(`representante_${tipo}`);
+        const repCedTop = document.getElementById(`cedula_representante_${tipo}`);
+        const repTelTop = document.getElementById(`telefono_representante_${tipo}`);
+        const representantePayloadTop = {
+            persona_id: (function(){ if(!repHiddenTop) return undefined; if(repHiddenTop.value === '') return null; return Number(repHiddenTop.value); })(),
+            nombre: repInputTop ? repInputTop.value.trim() : undefined,
+            documento: repCedTop ? repCedTop.value.trim() : undefined,
+            telefono: repTelTop ? repTelTop.value.trim() : undefined
+        };
+        try { console.log('DEBUG payload representante+firmantes (pre-GET)', { tipo, representante: representantePayloadTop, firmantes: firmantes.map(f => ({ persona_id: f.persona_id ?? null, nombre: f.nombre ?? null, documento: f.documento ?? null, cargo: f.cargo ?? null })) }); } catch (e) {}
+
+        const res = await Api.get('/organizaciones/' + orgId);
+        console.debug('postProcessOrganizacion: initial GET response', res);
+        if (res) {
+            rellenarFormularioOrganizacion(res, tipo, tipo === 'consejo' ? 'telefono_consejo' : 'telefono1_comercio');
+            renderFirmantesEnFormulario(res, tipo);
+            renderLogosEnFormulario(res, tipo);
+        }
+
+        // Upload any selected logo inputs inside the form
+        const form = document.querySelector(`#form_${tipo}`);
+        if (!form) return;
+        const fileInputs = form.querySelectorAll('input[type=file]');
+        for (const fi of fileInputs) {
+            if (fi.files && fi.files.length) {
+                const fd = new FormData();
+                fd.append('file', fi.files[0]);
+                fd.append('tipo', fi.name || 'logo');
+                try {
+                    const up = await apiUpload('/organizaciones/' + orgId + '/upload-logo', fd);
+                    const j = await up.json();
+                    console.debug('upload-logo response', j);
+                    if (j && j.datos) {
+                        // Append ruta to logos list via API replace
+                        const logos = (await Api.get('/organizaciones/' + orgId + '/logos')) || [];
+                        console.debug('current logos before append', logos);
+                        logos.push({ ruta: j.datos.ruta, tipo: j.datos.tipo });
+                        console.debug('putting logos', logos);
+                        await Api.put('/organizaciones/' + orgId + '/logos', logos);
+                        // Refresh previews
+                        const full = await Api.get('/organizaciones/' + orgId);
+                        console.debug('full after logos put', full);
+                        renderLogosEnFormulario(full, tipo);
+                    }
+                } catch (e) {
+                    console.error('Error subiendo logo', e);
+                }
+            }
+        }
+
+        
+        // Always attempt to sync firmantes (even empty array) so that clearing the form
+        // removes existing firmantes in the DB. The backend expects an array.
+        try {
+            console.debug('putting firmantes', firmantes);
+            // Check permission client-side to avoid silent 403s
+            if (Api.tienePermiso && !Api.tienePermiso('config.gestionar')) {
+                console.warn('No tiene permiso config.gestionar: omitiendo PUT firmantes');
+            } else {
+                const respFirm = await Api.put('/organizaciones/' + orgId + '/firmantes', firmantes);
+                console.debug('firmantes PUT response', respFirm);
+            }
+        } catch (err) {
+            console.error('Error PUT firmantes', err);
+            try {
+                const msg = err.mensaje || err.message || JSON.stringify(err);
+                Swal.fire('Error guardando firmantes', msg, 'error');
+            } catch (e) { /* ignore */ }
+        }
+        try {
+            const afterFirm = await Api.get('/organizaciones/' + orgId);
+            console.debug('full after firmantes put', afterFirm);
+        } catch (err) {
+            console.error('Error fetching full after firmantes put', err);
+        }
+        // Última verificación/fetch para asegurar que la UI muestre el estado final.
+        try {
+            await new Promise(r => setTimeout(r, 200)); // pequeño retraso para evitar races con otros listeners
+            const final = await Api.get('/organizaciones/' + orgId);
+            if (final) {
+                rellenarFormularioOrganizacion(final, tipo, tipo === 'consejo' ? 'telefono_consejo' : 'telefono1_comercio');
+                renderFirmantesEnFormulario(final, tipo);
+                renderLogosEnFormulario(final, tipo);
+
+                // Asegurar que el input buscador principal refleje la organización actual
+                const buscarId = tipo === 'consejo' ? 'buscar_consejo' : 'buscar_comercio';
+                const buscarEl = document.getElementById(buscarId);
+                if (buscarEl) {
+                    buscarEl.value = final.nombre || buscarEl.value;
+                    buscarEl.dataset.organizacionId = final.id;
+                    // eliminar bandera de datalist seleccionado para evitar que un evento externo la reemplace
+                    delete buscarEl.dataset.seleccionado;
+                }
+                    // También actualizar cualquier modal de detalle abierto y filas de tablas que contengan el registro
+                    try {
+                        const modalDet = document.getElementById('modalOrganizacionDetalle');
+                        if (modalDet) {
+                            modalDet.dataset.organizacionId = final.id || '';
+                            modalDet.dataset.organizacionRegistro = JSON.stringify(final);
+                        }
+                        // Actualizar filas de tablas: buscar tr con data-id igual al id, o data-registro que contenga el id
+                        const trs = document.querySelectorAll('tr[data-id], tr[data-registro]');
+                        trs.forEach(tr => {
+                            try {
+                                if (tr.dataset.id && Number(tr.dataset.id) === Number(final.id)) {
+                                    tr.dataset.registro = encodeURIComponent(JSON.stringify(final));
+                                } else if (tr.dataset.registro) {
+                                    // intentar parsear el registro almacenado y comparar id
+                                    const parsed = JSON.parse(decodeURIComponent(tr.dataset.registro));
+                                    if (parsed && Number(parsed.id) === Number(final.id)) {
+                                        tr.dataset.registro = encodeURIComponent(JSON.stringify(final));
+                                    }
+                                }
+                            } catch (e) { /* ignore per-row parse errors */ }
+                        });
+                    } catch (e) {
+                        console.warn('No se pudo actualizar cache de filas/modales tras guardar organización', e);
+                    }
+            }
+        } catch (e) {
+            console.error('postProcessOrganizacion final fetch failed', e);
+        }
+    } catch (e) {
+        console.error('postProcessOrganizacion', e);
+    }
+}
+
+// Debug helper: solicita al backend un informe de consistencia y lo muestra en consola
+async function debugOrganizacion(orgId) {
+    if (!orgId) return console.warn('debugOrganizacion: id requerido');
+    try {
+        console.group(`Debug organización ${orgId} - inicio`);
+        const before = await fetch('/api/organizaciones/' + orgId + '/debug');
+        const jb = await before.json();
+        console.log('DEBUG RESULT:', jb);
+        if (jb && jb.datos) {
+            console.table(jb.datos.checks.map(c => ({ name: c.name, ok: c.ok, value: c.value || null, note: c.note })));
+            console.log('Organización:', jb.datos.org);
+            console.log('Persona:', jb.datos.persona);
+            console.log('Direcciones (por organización):', jb.datos.direcciones_by_organizacion);
+            console.log('Direcciones (por persona):', jb.datos.direcciones_by_persona);
+        }
+        console.groupEnd();
+    } catch (e) {
+        console.error('Error debugOrganizacion', e);
+    }
+}
+
+// Exponer en ventana para pruebas manuales desde consola
+window.debugOrganizacion = debugOrganizacion;
 
 // --- FUNCIÓN PARA CONFIRMAR Y ELIMINAR PRODUCTO/SERVICIO (solo demo visual) ---
 function confirmarEliminarProducto(codigo) {
@@ -111,12 +284,6 @@ function mostrarDetalleCliente(codigo) {
     modal.show();
 }
 
-
-// Cargar datos de ejemplo al iniciar
-document.addEventListener('DOMContentLoaded', function() {
-    inventarioEjemplo = inventarioEjemploOriginal.map(item => ({ ...item }));
-    cargarInventarioEjemplo();
-});
 // --- MULTI-MONEDA: Tasas de cambio y lógica de precios ---
 let tasaUsdBs = 40.00;
 let tasaUsdCop = 4000;
@@ -124,6 +291,27 @@ let tasaUsdCop = 4000;
 function setValueIfExists(id, value) {
     const el = document.getElementById(id);
     if (el) el.value = value;
+}
+
+/** Normaliza una ruta pública de logo a una URL absoluta usable en el navegador.
+ * - Si la ruta ya es absoluta (http/https) la devuelve tal cual.
+ * - Si comienza con '/' la convierte en origin + ruta.
+ * - Si es relativa (p.ej. 'uploads/...') la antepone el root del sitio (primer segmento de la ruta actual).
+ */
+function resolvePublicUrl(ruta) {
+    if (!ruta) return ruta;
+    try {
+        if (/^https?:\/\//i.test(ruta)) return ruta;
+        // ruta absoluta en servidor (empieza con /)
+        if (ruta.startsWith('/')) return window.location.origin + ruta;
+
+        // Construir root del sitio: /<primer-segmento>
+        const parts = window.location.pathname.split('/').filter(Boolean);
+        const root = parts.length ? '/' + parts[0] : '';
+        return window.location.origin + root + '/' + ruta.replace(/^\/+/, '');
+    } catch (e) {
+        return ruta;
+    }
 }
 
 function setTextIfExists(id, value) {
@@ -306,45 +494,9 @@ function showPage(pageId) {
 //   showPage('dashboard');
 // });
 // --- CLIENTES EN MEMORIA Y LÓGICA DE FIRMANTES ---
-// Array original de clientes (simulación)
-let clientesEjemploOriginal = [
-  {
-    codigo: 'V-12345678',
-    nombre: 'Juan Pérez',
-    telefono: '+58 412-1234567',
-    correo: 'juan@ejemplo.com',
-    estado: 'Casado',
-    direccion: 'El Cruce, Calle 1, Casa S/N'
-  },
-  {
-    codigo: 'E-87654321',
-    nombre: 'María González',
-    telefono: '+58 414-7654321',
-    correo: 'maria@ejemplo.com',
-    estado: 'Soltera',
-    direccion: 'Maracaibo, Calle 2, Casa 3'
-  },
-  {
-    codigo: 'J-29876543',
-    nombre: 'Empresa ABC, C.A.',
-    telefono: '+58 212-5555555',
-    correo: 'contacto@empresaabc.com',
-    estado: 'N/A',
-    direccion: 'Caracas, Av. Libertador, Edif. ABC, Piso 5'
-  }
-];
 
-const proveedores = [
-    { id: "1", nombre: "Distribuidora ABC", productos: ["Papel Bond", "Tijeras", "Bolígrafos"] },
-    { id: "2", nombre: "Importadora XYZ", productos: ["Calculadoras", "Lápices", "Marcadores"] },
-    { id: "3", nombre: "Papelería Mayorista", productos: ["Cuadernos", "Carpetas", "Pegamento"] }
-];
-
-const proveedoresFacturaCompra = [
-    { rif: 'J-12345678-1', nombre: 'Distribuidora ABC', telefono: '0414-0000001', direccion: 'Centro' },
-    { rif: 'J-12345678-2', nombre: 'Importadora XYZ', telefono: '0414-0000002', direccion: 'Zona Industrial' },
-    { rif: 'J-12345678-3', nombre: 'Papelería Mayorista', telefono: '0414-0000003', direccion: 'Av. Principal' }
-];
+// Proveedores mostrados en la factura de compra; se llenan al buscarlos en la API.
+const proveedoresFacturaCompra = [];
 
 function renderDatosProveedorFacturaCompra(proveedor) {
     const box = document.getElementById('datos_proveedor');
@@ -363,62 +515,127 @@ function renderDatosProveedorFacturaCompra(proveedor) {
     `;
 }
 
-document.getElementById('buscar_proveedor')?.addEventListener('click', function() {
-    const rif = document.getElementById('rif_proveedor')?.value.trim().toUpperCase();
-    if (!rif) {
-        Swal.fire('RIF requerido', 'Ingrese el RIF del proveedor para buscar.', 'warning');
+/** Render provider info into a target container (defaults to #datos_proveedor). */
+function renderDatosProveedor(proveedor, targetId = 'datos_proveedor') {
+    const box = document.getElementById(targetId);
+    if (!box) return;
+    if (!proveedor) {
+        box.innerHTML = '<div class="alert alert-warning mb-0">Proveedor no encontrado. Puedes agregarlo con el botón <strong>+</strong>.</div>';
         return;
     }
-    const proveedor = proveedoresFacturaCompra.find(p => p.rif.toUpperCase() === rif);
-    renderDatosProveedorFacturaCompra(proveedor);
+    box.innerHTML = `
+        <div class="alert alert-success mb-0">
+            <strong>${proveedor.nombre}</strong><br>
+            RIF: ${proveedor.rif || proveedor.documento || '-'}<br>
+            Teléfono: ${proveedor.telefono || '-'}<br>
+            Dirección: ${proveedor.direccion || '-'}
+        </div>
+    `;
+}
+
+document.getElementById('buscar_proveedor')?.addEventListener('click', async function() {
+    const termino = document.getElementById('rif_proveedor')?.value.trim();
+    if (!termino) {
+        Swal.fire('Dato requerido', 'Ingrese el nombre o RIF del proveedor.', 'warning');
+        return;
+    }
+
+    try {
+        const resultados = await Api.get(`/buscar?tipo=proveedor&q=${encodeURIComponent(termino)}`);
+        renderDatosProveedorFacturaCompra(resultados[0] ? { ...resultados[0], rif: resultados[0].documento } : null);
+    } catch (error) {
+        Swal.fire('Error de búsqueda', error.message, 'error');
+    }
 });
 
 document.getElementById('guardar_proveedor')?.addEventListener('click', function() {
-    const rif = document.getElementById('proveedor_rif')?.value.trim().toUpperCase();
-    const nombre = document.getElementById('proveedor_nombre')?.value.trim();
-    const telefono = document.getElementById('proveedor_telefono')?.value.trim();
-    const direccion = document.getElementById('proveedor_direccion')?.value.trim();
+    (async () => {
+        const rifRaw = document.getElementById('proveedor_rif')?.value.trim();
+        const nombre = document.getElementById('proveedor_nombre')?.value.trim();
+        const telefono = document.getElementById('proveedor_telefono')?.value.trim();
+        const direccion = document.getElementById('proveedor_direccion')?.value.trim();
 
-    if (!rif || !nombre) {
-        Swal.fire('Faltan datos', 'RIF y Nombre son obligatorios.', 'warning');
-        return;
-    }
+        if (!rifRaw || !nombre) {
+            Swal.fire('Faltan datos', 'RIF y Nombre son obligatorios.', 'warning');
+            return;
+        }
 
-    if (proveedoresFacturaCompra.some(p => p.rif.toUpperCase() === rif)) {
-        Swal.fire('Duplicado', 'Ya existe un proveedor con ese RIF.', 'error');
-        return;
-    }
+        // Parse RIF into tipo and numero (e.g. J-12345678-9 or J12345678)
+        function parseDocumento(r) {
+            let s = (r || '').toUpperCase().replace(/\s+/g, '');
+            let tipo = 'J';
+            let num = s;
+            if (s.includes('-')) {
+                const parts = s.split('-').filter(Boolean);
+                if (parts.length >= 2) {
+                    tipo = parts[0];
+                    // conservar guiones en la parte restante (p.ej. 12345678-9)
+                    num = parts.slice(1).join('-');
+                }
+            } else if (/^[A-Z]/.test(s)) {
+                tipo = s.charAt(0);
+                num = s.slice(1);
+            }
+            // conservar dígitos y guiones, eliminar otros caracteres
+            num = num.replace(/[^0-9-]/g, '').replace(/\s+/g, '');
+            return { tipo_documento: tipo, numero_documento: num };
+        }
 
-    const nuevoProveedor = { rif, nombre, telefono, direccion };
-    proveedoresFacturaCompra.push(nuevoProveedor);
-    document.getElementById('rif_proveedor').value = rif;
-    renderDatosProveedorFacturaCompra(nuevoProveedor);
+        const doc = parseDocumento(rifRaw);
 
-    const modal = bootstrap.Modal.getInstance(document.getElementById('proveedorModal'));
-    if (modal) modal.hide();
-    document.getElementById('form_proveedor')?.reset();
+        try {
+            const payload = {
+                tipo_documento: doc.tipo_documento,
+                numero_documento: doc.numero_documento,
+                nombre,
+                telefono,
+                direccion
+            };
 
-    Swal.fire({ icon: 'success', title: 'Proveedor agregado', timer: 1300, showConfirmButton: false });
+            const creado = await Api.post('/proveedores', payload);
+
+            // Push to local array for invoice flow and display
+            const proveedorLocal = { rif: creado.documento || `${doc.tipo_documento}-${doc.numero_documento}`, nombre: creado.nombre || nombre, telefono: creado.telefono || telefono, direccion: creado.direccion || direccion, rol_id: creado.rol_id };
+            proveedoresFacturaCompra.push(proveedorLocal);
+            document.getElementById('rif_proveedor').value = proveedorLocal.rif;
+            renderDatosProveedorFacturaCompra(proveedorLocal);
+
+            const modal = bootstrap.Modal.getInstance(document.getElementById('proveedorModal'));
+            if (modal) modal.hide();
+            document.getElementById('form_proveedor')?.reset();
+
+            // Refrescar listas/datalists que muestran proveedores
+            if (typeof window.cargarProveedores === 'function') window.cargarProveedores();
+
+            Swal.fire({ icon: 'success', title: 'Proveedor agregado', timer: 1300, showConfirmButton: false });
+        } catch (error) {
+            const detalle = Object.values(error.errores || {}).join(' ');
+            Swal.fire('No se pudo guardar', detalle || error.message || String(error), 'error');
+        }
+    })();
 });
 
 // Array temporal para productos del pedido
 let productosPedido = [];
 
 // Autocompletar productos al escribir en el input
-document.getElementById('producto_pedido').addEventListener('input', function() {
-    const input = this.value.toLowerCase();
-    const datalist = document.getElementById('datalist_productos_pedido');
-    datalist.innerHTML = '';
-    if (input.length > 0) {
-        inventarioEjemplo.forEach(prod => {
-            if (prod.nombre.toLowerCase().includes(input)) {
-                const option = document.createElement('option');
-                option.value = prod.nombre;
-                datalist.appendChild(option);
-            }
-        });
-    }
-});
+function configurarBuscadorArticulo(inputId, datalistId, campos = {}) {
+    return Buscador.conectar({
+        input: inputId,
+        datalist: datalistId,
+        tipo: 'articulo',
+        alSeleccionar: (articulo, campo) => {
+            campo.dataset.articuloId = articulo.id;
+            campo.dataset.codigo = articulo.codigo;
+            if (campos.precio) setValueIfExists(campos.precio, articulo.precio_detal ?? '');
+            if (campos.iva) setValueIfExists(campos.iva, articulo.exento == 1 ? 0 : articulo.tasa_iva_venta);
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.articuloId;
+            delete campo.dataset.codigo;
+        }
+    });
+}
 
 // Agregar producto al pedido
 document.getElementById('agregar_producto_pedido').addEventListener('click', function() {
@@ -679,61 +896,17 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 
-// Array temporal para edición/eliminación
+// Datos de la pagina mostrada actualmente; los alimenta Tablas.clientes desde la API.
 let clientesEjemplo = [];
-
-// Al recargar la página, inicializar el array temporal con el original
-document.addEventListener('DOMContentLoaded', function() {
-  clientesEjemplo = clientesEjemploOriginal.map(item => ({ ...item }));
-  cargarClientesEjemplo();
-});
 
 // Función para cargar clientes en la tabla
 function cargarClientesEjemplo() {
-  const tbody = document.getElementById('tbody_clientes');
-  if (!tbody) return;
-  tbody.innerHTML = '';
-  clientesEjemplo.forEach(item => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td>${item.codigo}</td>
-      <td>${item.nombre}</td>
-      <td>${item.telefono}</td>
-      <td>${item.correo}</td>
-      <td>
-        <button class="btn btn-sm btn-info btn-action" title="Ver Detalle" data-bs-toggle="modal" data-bs-target="#detalleClienteModal" onclick="mostrarDetalleCliente('${item.codigo}')"><i class="fas fa-eye"></i></button>
-        <button class="btn btn-sm btn-primary btn-action" title="Editar" onclick="editarCliente('${item.codigo}')"><i class="fas fa-edit"></i></button>
-        <button class="btn btn-sm btn-danger btn-action btn-eliminar-cliente" title="Eliminar" data-codigo="${item.codigo}"><i class="fas fa-trash"></i></button>
-      </td>
-    `;
-    tbody.appendChild(tr);
-  });
-  // Asignar evento a los botones de eliminar
-  tbody.querySelectorAll('.btn-eliminar-cliente').forEach(btn => {
-    btn.addEventListener('click', function() {
-      const codigo = this.getAttribute('data-codigo');
-      confirmarEliminarCliente(codigo);
-    });
-  });
+  Tablas.clientes.cargar(Tablas.clientes.pagina || 1);
 }
 
 let productosNotaEntrega = [];
 
-// Autocompletar productos al escribir en el input de nota
-document.getElementById('producto_nota').addEventListener('input', function() {
-    const input = this.value.toLowerCase();
-    const datalist = document.getElementById('datalist_productos_nota');
-    datalist.innerHTML = '';
-    if (input.length > 0) {
-        inventarioEjemplo.forEach(prod => {
-            if (prod.nombre.toLowerCase().includes(input)) {
-                const option = document.createElement('option');
-                option.value = prod.nombre;
-                datalist.appendChild(option);
-            }
-        });
-    }
-});
+// El autocompletado de la nota se configura en configurarBuscadoresUnificados().
 
 // Agregar producto a la nota de entrega/presupuesto
 document.getElementById('agregar_producto_nota').addEventListener('click', function() {
@@ -878,21 +1051,7 @@ function cargarTablaProductosFacturaVenta() {
     });
 }
 
-// Autocompletar productos al escribir en el input de factura
-document.getElementById('producto_factura').addEventListener('input', function() {
-    const input = this.value.toLowerCase();
-    const datalist = document.getElementById('datalist_productos_factura');
-    datalist.innerHTML = '';
-    if (input.length > 0) {
-        inventarioEjemplo.forEach(prod => {
-            if (prod.nombre.toLowerCase().includes(input)) {
-                const option = document.createElement('option');
-                option.value = prod.nombre;
-                datalist.appendChild(option);
-            }
-        });
-    }
-});
+// El autocompletado de la factura se configura en configurarBuscadoresUnificados().
 // Eliminar producto de la factura con advertencia
 window.eliminarProductoFacturaVenta = function(idx) {
     const p = productosFacturaVenta[idx];
@@ -918,9 +1077,9 @@ function editarCliente(codigo) {
     const item = clientesEjemplo.find(p => p.codigo === codigo);
     if (!item) return;
 
-    // Rellenar los campos del modal de edición
-    document.getElementById('edit_cliente_tipo').value = item.codigo.split('-')[0] || '';
-    document.getElementById('edit_cliente_cedula').value = item.codigo.split('-')[1] || '';
+    const [tipo, ...resto] = String(item.codigo).split('-');
+    document.getElementById('edit_cliente_tipo').value = tipo || 'V';
+    document.getElementById('edit_cliente_cedula').value = resto.join('-');
     document.getElementById('edit_cliente_nombre').value = item.nombre || '';
     document.getElementById('edit_cliente_telefono').value = item.telefono || '';
     document.getElementById('edit_cliente_correo').value = item.correo || '';
@@ -928,239 +1087,76 @@ function editarCliente(codigo) {
     document.getElementById('edit_cliente_direccion').value = item.direccion || '';
     document.getElementById('edit_cliente_notas').value = item.notas || '';
 
-    // Guardar el código original en un atributo oculto para identificar al guardar
-    document.getElementById('formEditarCliente').setAttribute('data-codigo', item.codigo);
+    // El id identifica al cliente en la base de datos al guardar.
+    const formulario = document.getElementById('formEditarCliente');
+    formulario.dataset.id = item.id;
+    formulario.dataset.codigo = item.codigo;
 
-    // Mostrar el modal
     const modal = new bootstrap.Modal(document.getElementById('editarClienteModal'));
     modal.show();
 }
 
-document.getElementById('formEditarCliente').addEventListener('submit', function(e) {
+document.getElementById('formEditarCliente').addEventListener('submit', async function(e) {
     e.preventDefault();
 
-    // Obtener el código original del cliente (puedes guardar esto como atributo data-codigo en el form al abrir el modal)
-    const codigoOriginal = this.getAttribute('data-codigo');
-
-    // Obtener los valores editados
-    const tipo = document.getElementById('edit_cliente_tipo').value;
-    const cedula = document.getElementById('edit_cliente_cedula').value;
-    const nombre = document.getElementById('edit_cliente_nombre').value;
-    const telefono = document.getElementById('edit_cliente_telefono').value;
-    const correo = document.getElementById('edit_cliente_correo').value;
-    const estado = document.getElementById('edit_cliente_estado').value;
-    const direccion = document.getElementById('edit_cliente_direccion').value;
-    const notas = document.getElementById('edit_cliente_notas').value;
-
-    // Buscar el cliente en el array temporal y actualizar sus datos
-    const idx = clientesEjemplo.findIndex(c => c.codigo === codigoOriginal);
-    if (idx !== -1) {
-        clientesEjemplo[idx] = {
-            ...clientesEjemplo[idx],
-            codigo: tipo + '-' + cedula,
-            nombre,
-            telefono,
-            correo,
-            estado,
-            direccion,
-            notas
-        };
+    const id = this.dataset.id;
+    if (!id) {
+        Swal.fire('No se pudo guardar', 'No se identificó el cliente a modificar.', 'error');
+        return;
     }
 
-    // Recargar la tabla de clientes
-    if (typeof cargarClientesEjemplo === 'function') cargarClientesEjemplo();
+    const boton = this.querySelector('button[type="submit"]');
+    boton.disabled = true;
 
-    // Cerrar el modal
-    const modal = bootstrap.Modal.getInstance(document.getElementById('editarClienteModal'));
-    if (modal) modal.hide();
+    const datos = {
+        tipo_documento: document.getElementById('edit_cliente_tipo').value,
+        numero_documento: document.getElementById('edit_cliente_cedula').value.trim(),
+        nombre: document.getElementById('edit_cliente_nombre').value.trim(),
+        telefono: document.getElementById('edit_cliente_telefono').value.trim(),
+        correo: document.getElementById('edit_cliente_correo').value.trim(),
+        estado_civil: document.getElementById('edit_cliente_estado').value || null,
+        direccion: document.getElementById('edit_cliente_direccion').value.trim(),
+        notas: document.getElementById('edit_cliente_notas').value.trim()
+    };
 
-    // Opcional: mostrar mensaje de éxito
-    Swal.fire({
-        icon: 'success',
-        title: 'Cliente actualizado',
-        showConfirmButton: false,
-        timer: 1200
-    });
+    try {
+        await Api.put(`/clientes/${id}`, datos);
+        bootstrap.Modal.getInstance(document.getElementById('editarClienteModal'))?.hide();
+        await Tablas.clientes.cargar(Tablas.clientes.pagina);
+
+        Swal.fire({
+            icon: 'success',
+            title: 'Cliente actualizado',
+            showConfirmButton: false,
+            timer: 1200
+        });
+    } catch (error) {
+        const detalle = Object.values(error.errores || {}).join(' ');
+        Swal.fire('No se pudo actualizar', detalle || error.message, 'error');
+    } finally {
+        boton.disabled = false;
+    }
 });
 
-// IDs de selects de firmantes (comercio y consejo comunal)
-const selectsFirmantes = [
-  'firmante1_comercio', 'firmante2_comercio',
-  'firmante1_consejo', 'firmante2_consejo', 'firmante3_consejo', 'firmante4_consejo', 'firmante5_consejo'
+// Los firmantes se buscan en la tabla de clientes con un unico campo por firmante.
+const camposFirmantes = [
+  { ambito: 'comercio', numero: 1 },
+  { ambito: 'comercio', numero: 2 },
+  { ambito: 'consejo', numero: 1 },
+  { ambito: 'consejo', numero: 2 },
+  { ambito: 'consejo', numero: 3 },
+  { ambito: 'consejo', numero: 4 },
+  { ambito: 'consejo', numero: 5 }
 ];
 
-function obtenerClientesFirmantes() {
-    const base = Array.isArray(clientesEjemplo) ? clientesEjemplo : [];
-    return base.map((c, idx) => ({
-        id: idx + 1,
-        nombre: c.nombre || '',
-        cedula: c.codigo || '',
-        telefono: c.telefono || '',
-        cargo: c.cargo || ''
-    }));
+function limpiarDatosFirmante(ambito, numero) {
+  setValueIfExists(`cedula_firmante${numero}_${ambito}`, '');
+  setValueIfExists(`telefono_firmante${numero}_${ambito}`, '');
 }
 
-// Poblar todos los selects de firmantes
-function poblarSelectsFirmantes(filtrar = {}) {
-    const clientesFirmantes = obtenerClientesFirmantes();
-  selectsFirmantes.forEach(id => {
-    const select = document.getElementById(id);
-    if (!select) return;
-    // Limpiar
-    select.innerHTML = '<option value="">Seleccione un cliente</option>';
-        let lista = clientesFirmantes;
-    // Filtrar si corresponde
-    if (filtrar[id]) {
-      const { cedula, nombre } = filtrar[id];
-            lista = clientesFirmantes.filter(c =>
-        (!cedula || c.cedula.toLowerCase().includes(cedula.toLowerCase())) &&
-        (!nombre || c.nombre.toLowerCase().includes(nombre.toLowerCase()))
-      );
-    }
-    lista.forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = c.id;
-      opt.textContent = `${c.nombre} (${c.cedula})`;
-      select.appendChild(opt);
-    });
-  });
-}
-
-// Al seleccionar un cliente, rellenar los campos de cédula, cargo y teléfono
-function asignarDatosFirmante(selectId, cargoId, cedulaId, telefonoId) {
-  const select = document.getElementById(selectId);
-    if (!select) return;
-  select.addEventListener('change', function() {
-        const clientesFirmantes = obtenerClientesFirmantes();
-        const cliente = clientesFirmantes.find(c => String(c.id) === String(this.value));
-        setValueIfExists(cargoId, cliente ? cliente.cargo : '');
-        setValueIfExists(cedulaId, cliente ? cliente.cedula : '');
-        setValueIfExists(telefonoId, cliente ? cliente.telefono : '');
-  });
-}
-
-// Buscar clientes por cédula/nombre en inputs de firmantes
-function configurarBuscadoresFirmantes() {
-  const config = [
-    // Comercio
-    { cedula: 'buscar_cedula_firmante1_comercio', nombre: 'buscar_nombre_firmante1_comercio', select: 'firmante1_comercio' },
-    { cedula: 'buscar_cedula_firmante2_comercio', nombre: 'buscar_nombre_firmante2_comercio', select: 'firmante2_comercio' },
-    // Consejo Comunal
-    { cedula: 'buscar_cedula_firmante1_consejo', nombre: 'buscar_nombre_firmante1_consejo', select: 'firmante1_consejo' },
-    { cedula: 'buscar_cedula_firmante2_consejo', nombre: 'buscar_nombre_firmante2_consejo', select: 'firmante2_consejo' },
-    { cedula: 'buscar_cedula_firmante3_consejo', nombre: 'buscar_nombre_firmante3_consejo', select: 'firmante3_consejo' },
-    { cedula: 'buscar_cedula_firmante4_consejo', nombre: 'buscar_nombre_firmante4_consejo', select: 'firmante4_consejo' },
-    { cedula: 'buscar_cedula_firmante5_consejo', nombre: 'buscar_nombre_firmante5_consejo', select: 'firmante5_consejo' }
-  ];
-  config.forEach(({ cedula, nombre, select }) => {
-    const cedulaInput = document.getElementById(cedula);
-    const nombreInput = document.getElementById(nombre);
-    if (!cedulaInput || !nombreInput) return;
-    const filtrarYActualizar = () => {
-      const filtro = {};
-      filtro[select] = { cedula: cedulaInput.value, nombre: nombreInput.value };
-      poblarSelectsFirmantes(filtro);
-    };
-    cedulaInput.addEventListener('input', filtrarYActualizar);
-    nombreInput.addEventListener('input', filtrarYActualizar);
-    // Botón buscar
-    const btnBuscar = document.getElementById('btn_buscar_' + select);
-    if (btnBuscar) btnBuscar.addEventListener('click', filtrarYActualizar);
-  });
-}
-
-// Botones para agregar nuevo cliente desde el modal
-function configurarBotonesNuevoCliente() {
-  const config = [
-    'btn_nuevo_firmante1_comercio', 'btn_nuevo_firmante2_comercio',
-    'btn_nuevo_firmante1_consejo', 'btn_nuevo_firmante2_consejo',
-    'btn_nuevo_firmante3_consejo', 'btn_nuevo_firmante4_consejo', 'btn_nuevo_firmante5_consejo'
-  ];
-  config.forEach(id => {
-    const btn = document.getElementById(id);
-    if (btn) btn.addEventListener('click', () => {
-      // Limpiar el modal de cliente si es necesario
-      // document.getElementById('form_cliente').reset();
-    });
-  });
-}
-
-// Guardar nuevo cliente desde el modal y actualizar selects
-function agregarCliente(nombre, cedula, telefono, cargo) {
-    const codigo = cedula || `TEMP-${Date.now()}`;
-    clientesEjemplo.push({
-        codigo,
-        nombre: nombre || '',
-        telefono: telefono || '',
-        correo: '',
-        estado: '',
-        direccion: '',
-        notas: '',
-        cargo: cargo || ''
-    });
-  poblarSelectsFirmantes();
-}
-
-// Inicialización al cargar la página
-document.addEventListener('DOMContentLoaded', function() {
-  poblarSelectsFirmantes();
-  configurarBuscadoresFirmantes();
-  configurarBotonesNuevoCliente();
-  // Asignar eventos de autollenado para selects de firmantes
-  asignarDatosFirmante('firmante1_comercio', 'cargo_firmante1_comercio', 'cedula_firmante1_comercio', 'telefono_firmante1_comercio');
-  asignarDatosFirmante('firmante2_comercio', 'cargo_firmante2_comercio', 'cedula_firmante2_comercio', 'telefono_firmante2_comercio');
-  asignarDatosFirmante('firmante1_consejo', 'cargo_firmante1_consejo', 'cedula_firmante1_consejo', 'telefono_firmante1_consejo');
-  asignarDatosFirmante('firmante2_consejo', 'cargo_firmante2_consejo', 'cedula_firmante2_consejo', 'telefono_firmante2_consejo');
-  asignarDatosFirmante('firmante3_consejo', 'cargo_firmante3_consejo', 'cedula_firmante3_consejo', 'telefono_firmante3_consejo');
-  asignarDatosFirmante('firmante4_consejo', 'cargo_firmante4_consejo', 'cedula_firmante4_consejo', 'telefono_firmante4_consejo');
-  asignarDatosFirmante('firmante5_consejo', 'cargo_firmante5_consejo', 'cedula_firmante5_consejo', 'telefono_firmante5_consejo');
-});
-
-
-
-    // Demo user accounts
-    let usuarios = [
-        {
-            nombre_usuario: 'admin',
-            hash_contrasena: 'Admin123',
-            id_rol: 'administrador',
-            nombre_completo: 'Administrador General',
-            correo: 'admin@heldersys.com',
-            telefono: '',
-            estado: 'activo',
-            observaciones: ''
-        },
-        {
-            nombre_usuario: 'vendedor1',
-            hash_contrasena: 'Vendedor123',
-            id_rol: 'vendedor',
-            nombre_completo: 'Juan Pérez',
-            correo: 'juan@heldersys.com',
-            telefono: '',
-            estado: 'activo',
-            observaciones: ''
-        },
-        {
-            nombre_usuario: 'cajero1',
-            hash_contrasena: 'Cajero123',
-            id_rol: 'cajero',
-            nombre_completo: 'Carlos Gómez',
-            correo: 'cajero1@heldersys.com',
-            telefono: '',
-            estado: 'activo',
-            observaciones: ''
-        },
-        {
-            nombre_usuario: 'auditor1',
-            hash_contrasena: 'Auditor123',
-            id_rol: 'auditor',
-            nombre_completo: 'María Auditoría',
-            correo: 'auditor1@heldersys.com',
-            telefono: '',
-            estado: 'activo',
-            observaciones: ''
-        }
-    ];
+    // Listado de la pantalla de gestion de usuarios. La autenticacion NO usa este arreglo:
+    // se valida en el servidor contra la tabla `usuarios`. Nunca guardar contrasenas aqui.
+    let usuarios = [];
 
     // Shortcuts options for each role
     const roleShortcuts = {
@@ -1188,7 +1184,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const SHORTCUTS_STORAGE_KEY = 'heldersys.shortcuts.v1';
 
     function getShortcutOwner() {
-        const owner = usuarioActual?.nombre_usuario || window.usuarioActual?.nombre_usuario || 'invitado';
+        const owner = usuarioActual?.nombre_usuario || 'invitado';
         return String(owner).toLowerCase();
     }
 
@@ -1206,7 +1202,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function getRoleShortcutOptions() {
-        const rol = usuarioActual?.id_rol || window.usuarioActual?.id_rol;
+        const rol = usuarioActual?.id_rol;
         return roleShortcuts[rol] || [];
     }
 
@@ -1523,17 +1519,38 @@ document.getElementById('form_usuario').addEventListener('reset', function() {
 
     // Document Ready
     document.addEventListener('DOMContentLoaded', () => {
-        if (!usuarioActual && window.usuarioActual) {
-            usuarioActual = window.usuarioActual;
-        }
+        restaurarSesion();
 
         // Login form submission
         const formLoginUsuario = document.getElementById('form-login-usuario');
         if (formLoginUsuario) formLoginUsuario.addEventListener('submit', handleLogin);
 
+        const verContrasena = document.getElementById('ver_contrasena');
+        if (verContrasena) {
+            verContrasena.addEventListener('click', () => {
+                const campo = document.getElementById('contrasena');
+                const oculta = campo.type === 'password';
+                campo.type = oculta ? 'text' : 'password';
+                verContrasena.querySelector('i').className = oculta ? 'fas fa-eye-slash' : 'fas fa-eye';
+            });
+        }
+
         // Logout button
         const logoutBtn = document.getElementById('cerrar_sesion') || document.getElementById('logout');
         if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
+
+        const abrirCambiarClave = document.getElementById('abrir_cambiar_clave');
+        if (abrirCambiarClave) {
+            abrirCambiarClave.addEventListener('click', () => {
+                document.getElementById('form_cambiar_clave')?.reset();
+                document.getElementById('clave-error')?.classList.add('d-none');
+                new bootstrap.Modal(document.getElementById('modalCambiarClave')).show();
+            });
+        }
+
+        const formCambiarClave = document.getElementById('form_cambiar_clave');
+        if (formCambiarClave) formCambiarClave.addEventListener('submit', handleCambiarClave);
+
 // ...existing code...
 
         // Edit shortcuts button
@@ -1593,47 +1610,123 @@ document.getElementById('form_usuario').addEventListener('reset', function() {
 
         // Set Tooltips for all elements with data-bs-toggle="tooltip"
         initTooltips();
-
-        // Si hay sesión automática (desarrollo), renderiza atajos al iniciar
-        loadShortcuts();
     });
 
-    // Handle login form submission
-    function handleLogin(event) {
+    async function handleCambiarClave(event) {
         event.preventDefault();
-        
-        const nombre_usuario = document.getElementById('nombre_usuario').value;
-        const hash_contrasena = document.getElementById('contrasena').value;
-        
-        // Show loading
+
+        const actual = document.getElementById('clave_actual').value;
+        const nueva = document.getElementById('clave_nueva').value;
+        const confirmar = document.getElementById('clave_confirmar').value;
+        const cajaError = document.getElementById('clave-error');
+        const boton = document.getElementById('btn_guardar_clave');
+
+        const mostrarError = (mensaje) => {
+            cajaError.textContent = mensaje;
+            cajaError.classList.remove('d-none');
+        };
+
+        cajaError.classList.add('d-none');
+
+        if (nueva.length < 8) {
+            mostrarError('La nueva contraseña debe tener al menos 8 caracteres.');
+            return;
+        }
+
+        if (nueva !== confirmar) {
+            mostrarError('La nueva contraseña y su confirmación no coinciden.');
+            return;
+        }
+
+        boton.disabled = true;
+
+        try {
+            await Api.post('/auth/clave', { clave_actual: actual, clave_nueva: nueva });
+            bootstrap.Modal.getInstance(document.getElementById('modalCambiarClave'))?.hide();
+            Swal.fire({
+                icon: 'success',
+                title: 'Contraseña actualizada',
+                text: 'Las demás sesiones abiertas fueron cerradas.'
+            });
+        } catch (error) {
+            mostrarError(error.message);
+        } finally {
+            boton.disabled = false;
+        }
+    }
+
+    /** Reentra a la app si el token de sessionStorage sigue siendo valido en el servidor. */
+    async function restaurarSesion() {
+        if (!Api.estaAutenticado()) return;
+
+        try {
+            const perfil = await Api.perfil();
+            usuarioActual = mapearUsuarioSesion(perfil, perfil.permisos);
+            setTextIfExists('nombre_completo', usuarioActual.nombre_completo);
+            setTextIfExists('iniciales_usuario', usuarioActual.nombre_completo.charAt(0));
+            setTextIfExists('bienvenida_usuario', usuarioActual.nombre_completo);
+            aplicarPermisosMenu();
+            configurarBuscadoresUnificados();
+            Tablas.iniciar();
+            loadShortcuts();
+            document.getElementById('login-screen')?.classList.add('d-none');
+            document.getElementById('app-container')?.classList.remove('d-none');
+        } catch {
+            // Token vencido o invalido: se queda en la pantalla de login.
+        }
+    }
+
+    // Handle login form submission
+    async function handleLogin(event) {
+        event.preventDefault();
+
+        const nombre_usuario = document.getElementById('nombre_usuario').value.trim();
+        const contrasena = document.getElementById('contrasena').value;
+        const cajaError = document.getElementById('login-error');
+        const boton = document.getElementById('btn_iniciar_sesion');
+
+        if (cajaError) cajaError.classList.add('d-none');
+        if (!nombre_usuario || !contrasena) {
+            mostrarErrorLogin('Ingresa tu usuario y contraseña.');
+            return;
+        }
+
+        if (boton) boton.disabled = true;
         showLoading();
-        
-        // Simulate API call
-        setTimeout(() => {
-            const usuario = usuarios.find(u => u.nombre_usuario.toLowerCase() === nombre_usuario.toLowerCase() && u.hash_contrasena === hash_contrasena);
-            
-            if (usuario) {
-                usuarioActual = usuario;
-                
-                // Check if it's the Admin's first login
-                if (usuario.nombre_usuario === 'Admin' && usuario.hash_contrasena === 'Admin123') {
-                    esPrimerLogin = true;
-                    hideLoading();
-                    const resetModal = new bootstrap.Modal(document.getElementById('resetPasswordModal'));
-                    resetModal.show();
-                } else {
-                    completeLogin();
-                }
-            } else {
-                hideLoading();
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error de Autenticación',
-                    text: 'Usuario o contraseña incorrectos.',
-                    confirmButtonText: 'Intentar de nuevo'
-                });
-            }
-        }, 1000);
+
+        try {
+            const sesion = await Api.login(nombre_usuario, contrasena);
+            usuarioActual = mapearUsuarioSesion(sesion.usuario, sesion.permisos);
+            setValueIfExists('contrasena', '');
+            completeLogin();
+        } catch (error) {
+            hideLoading();
+            mostrarErrorLogin(error.mensaje || error.message);
+        } finally {
+            if (boton) boton.disabled = false;
+        }
+    }
+
+    function mostrarErrorLogin(mensaje) {
+        const cajaError = document.getElementById('login-error');
+        if (cajaError) {
+            cajaError.textContent = mensaje;
+            cajaError.classList.remove('d-none');
+        } else {
+            Swal.fire({ icon: 'error', title: 'Error de autenticación', text: mensaje });
+        }
+    }
+
+    /** Adapta la respuesta de la API a la forma que ya usa la interfaz. */
+    function mapearUsuarioSesion(usuario, permisos) {
+        return {
+            id_usuario: usuario.id,
+            nombre_usuario: usuario.usuario,
+            nombre_completo: usuario.nombre_completo,
+            correo: usuario.correo,
+            id_rol: usuario.rol,
+            permisos: permisos || usuario.permisos || []
+        };
     }
 
     // Complete login after password change (if needed)
@@ -1642,14 +1735,11 @@ document.getElementById('form_usuario').addEventListener('reset', function() {
         setTextIfExists('nombre_completo', usuarioActual.nombre_completo);
         setTextIfExists('iniciales_usuario', usuarioActual.nombre_completo.charAt(0));
         setTextIfExists('bienvenida_usuario', usuarioActual.nombre_completo);
-        
-        // Show/hide role-specific menus
-        if (usuarioActual.id_rol === 'administrador') {
-            document.getElementById('menu-inventario')?.classList.remove('d-none');
-            document.getElementById('menu-configuracion')?.classList.remove('d-none');
-            document.getElementById('menu-cuentas_cobrar')?.classList.remove('d-none');
-        }
-        
+
+        aplicarPermisosMenu();
+        configurarBuscadoresUnificados();
+        Tablas.iniciar();
+
         // Load user shortcuts
         loadShortcuts();
         
@@ -1671,6 +1761,19 @@ document.getElementById('form_usuario').addEventListener('reset', function() {
         });
     }
 
+    /** Muestra cada menu solo si el usuario tiene el permiso correspondiente. */
+    function aplicarPermisosMenu() {
+        const menus = {
+            'menu-inventario': 'inventario.ver',
+            'menu-configuracion': 'config.gestionar',
+            'menu-cuentas_cobrar': 'cxc.ver'
+        };
+
+        Object.entries(menus).forEach(([id, permiso]) => {
+            document.getElementById(id)?.classList.toggle('d-none', !Api.tienePermiso(permiso));
+        });
+    }
+
     // Handle logout
     function handleLogout() {
         Swal.fire({
@@ -1680,18 +1783,16 @@ document.getElementById('form_usuario').addEventListener('reset', function() {
             showCancelButton: true,
             confirmButtonText: 'Sí, cerrar sesión',
             cancelButtonText: 'Cancelar'
-        }).then((result) => {
+        }).then(async (result) => {
             if (result.isConfirmed) {
                 showLoading();
-                
-                setTimeout(() => {
-                    usuarioActual = null;
-                    document.getElementById('app-container')?.classList.add('d-none');
-                    document.getElementById('login-screen')?.classList.remove('d-none');
-                    setValueIfExists('nombre_usuario', '');
-                    setValueIfExists('contrasena', '');
-                    hideLoading();
-                }, 1000);
+                await Api.logout();
+                usuarioActual = null;
+                document.getElementById('app-container')?.classList.add('d-none');
+                document.getElementById('login-screen')?.classList.remove('d-none');
+                setValueIfExists('nombre_usuario', '');
+                setValueIfExists('contrasena', '');
+                hideLoading();
             }
         });
     }
@@ -1725,6 +1826,15 @@ document.getElementById('form_usuario').addEventListener('reset', function() {
         if (page === 'dashboard' && typeof loadShortcuts === 'function') {
             loadShortcuts();
         }
+            // Si navegamos a Clientes, recargar la tabla para reflejar el filtro activo
+            if (page === 'clientes' && window.Tablas && Tablas.clientes) {
+                try {
+                    Tablas.clientes.conectarFiltros();
+                    Tablas.clientes.cargar(1);
+                } catch (e) {
+                    console.error('Error al iniciar tabla de clientes:', e);
+                }
+            }
     } else {
         console.error('No se encontró la página:', page + '-page');
     }
@@ -1811,11 +1921,6 @@ window.navigateToPage = navigateToPage;
         if (!shortcutsContainer) return;
         shortcutsContainer.innerHTML = '';
 
-        // Sincronizar con sesión automática en index.html si aplica
-        if (!usuarioActual && window.usuarioActual) {
-            usuarioActual = window.usuarioActual;
-        }
-        
         // Get shortcuts for current user role
         if (!usuarioActual || !usuarioActual.id_rol) {
             // No hay usuario logueado, no cargar atajos
@@ -2105,84 +2210,8 @@ window.navigateToPage = navigateToPage;
     });*/
 
 // --- Mostrar detalle de producto/servicio en modal ---
-// Simulación de datos, reemplazar por fetch real de BD si aplica
-let inventarioEjemploOriginal = [
-  {
-    codigo: 'SP001',
-    nombre: 'Impresión B/N',
-    descripcion: 'Servicio de impresión blanco y negro',
-    stock: 'N/A',
-    img: 'https://images.unsplash.com/photo-1654931800100-2ecf6eee7c64?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NjkwMjR8MHwxfHNlYXJjaHwxNHx8cGFwYmVsaGF8ZW51fDB8fHx8MTc1MjQ0MDMxNXww&ixlib=rb-4.1.0&q=80&w=1080',
-    detal: 0.10,
-    mayor: 0.08,
-    mayormayor: 0.07,
-    proveedor: 'Servicios Rápidos C.A.',
-    categoria: 'Servicios',
-    barras: '000000000001',
-    observaciones: 'Impresión láser calidad media.'
-  },
-  {
-    codigo: 'P001',
-    nombre: 'Bolígrafo Azul',
-    descripcion: 'Bolígrafo tinta azul, punta fina',
-    stock: 120,
-    img: 'https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?auto=format&fit=crop&w=400&q=80',
-    detal: 0.50,
-    mayor: 0.45,
-    mayormayor: 0.40,
-    proveedor: 'Papelería Express',
-    categoria: 'Papelería',
-    barras: '1234567890123',
-    observaciones: 'Producto importado.'
-  },
-  {
-    codigo: 'P002',
-    nombre: 'Lápiz HB',
-    descripcion: 'Lápiz grafito HB, madera natural',
-    stock: 85,
-    img: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=400&q=80',
-    detal: 0.35,
-    mayor: 0.30,
-    mayormayor: 0.25,
-    proveedor: 'Papelería Express',
-    categoria: 'Papelería',
-    barras: '9876543210987',
-    observaciones: 'Ideal para escolares.'
-  },
-  {
-    codigo: 'P003',
-    nombre: 'Resma de Papel Carta',
-    descripcion: 'Resma de 500 hojas tamaño carta',
-    stock: 40,
-    img: 'https://images.unsplash.com/photo-1464983953574-0892a716854b?auto=format&fit=crop&w=400&q=80',
-    detal: 5.00,
-    mayor: 4.80,
-    mayormayor: 4.50,
-    proveedor: 'Distribuidora Papelera',
-    categoria: 'Papelería',
-    barras: '1122334455667',
-    observaciones: 'Papel blanco 75g.'
-  },
-  {
-    codigo: 'SP002',
-    nombre: 'Escaneo de Documentos',
-    descripcion: 'Servicio de escaneo digital por página',
-    stock: 'N/A',
-    img: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=400&q=80',
-    detal: 0.20,
-    mayor: 0.18,
-    mayormayor: 0.15,
-    proveedor: 'Servicios Rápidos C.A.',
-    categoria: 'Servicios',
-    barras: '000000000002',
-    observaciones: 'Entrega inmediata.'
-  }
-];
+// Datos de la pagina mostrada actualmente; los alimenta Tablas.inventario desde la API.
 let inventarioEjemplo = [];
-// Inicializar el array temporal al cargar la página
-document.addEventListener('DOMContentLoaded', function() {
-  inventarioEjemplo = inventarioEjemploOriginal.map(item => ({ ...item }));
-});
 
 // --- FUNCIÓN GLOBAL PARA EDITAR PRODUCTO DESDE INVENTARIO ---
 function editarProducto(codigo) {
@@ -3104,85 +3133,565 @@ window.agregarFacturaACobranza = function(tipo, numero) {
     });
 };
 
-// Empresas comerciales de ejemplo
-const empresasComerciales = [
-    { nombre: "Empresa A", rif: "J-11111111-1", direccion: "Zona Industrial, Galpón 1", firmantes: "Carlos Mendoza" },
-    { nombre: "Empresa B", rif: "J-22222222-2", direccion: "Av. Principal, Edif. B", firmantes: "Laura Salas" },
-    { nombre: "Empresa C", rif: "J-33333333-3", direccion: "Calle 3, Local 5", firmantes: "Miguel Rojas" }
-];
+// Autocompletado de organizaciones: acepta nombre o RIF y consulta la base de datos.
+function mostrarDatosOrganizacion(registro, prefijo) {
+    setTextIfExists(`nombre_${prefijo}`, registro?.nombre || 'Sin seleccionar');
+    setTextIfExists(`rif_${prefijo}`, registro?.documento || '-');
+    setTextIfExists(`direccion_${prefijo}`, registro?.direccion || '-');
+    setTextIfExists(`firmantes_${prefijo}`, '-');
+}
 
-// Consejo comunal de ejemplo
-const consejosComunales = [
-    { nombre: "C.C. El Paraíso", rif: "J-12345678-9", direccion: "Av. Bolívar, El Paraíso", firmantes: "Juan Pérez, Ana Gómez" },
-    { nombre: "C.C. La Esperanza", rif: "J-87654321-0", direccion: "Calle Sucre, La Esperanza", firmantes: "Pedro Ruiz, María Torres" },
-    { nombre: "C.C. Buena Vista", rif: "J-11223344-5", direccion: "Sector Buena Vista", firmantes: "Luis Díaz, Carmen León" }
-];
+function configurarBuscadoresOrganizaciones() {
+    Buscador.conectar({
+        input: 'nombre_empresa_datalist',
+        datalist: 'datalist_empresas_comerciales',
+        tipo: 'empresa',
+        alSeleccionar: (registro) => {
+            document.getElementById('nombre_empresa_datalist').dataset.organizacionId = registro.id;
+            mostrarDatosOrganizacion(registro, 'empresa_comercial');
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.organizacionId;
+            mostrarDatosOrganizacion(null, 'empresa_comercial');
+        }
+    });
 
-// Llenar datalist empresas
-function llenarDatalistEmpresas() {
-    const datalist = document.getElementById('datalist_empresas_comerciales');
-    if (!datalist) return;
-    datalist.innerHTML = '';
-    empresasComerciales.forEach(e => {
-        const opt = document.createElement('option');
-        opt.value = e.nombre;
-        datalist.appendChild(opt);
+    Buscador.conectar({
+        input: 'nombre_consejo_datalist',
+        datalist: 'datalist_consejos_comunales',
+        tipo: 'consejo_comunal',
+        alSeleccionar: (registro) => {
+            document.getElementById('nombre_consejo_datalist').dataset.organizacionId = registro.id;
+            mostrarDatosOrganizacion(registro, 'consejo_comunal');
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.organizacionId;
+            mostrarDatosOrganizacion(null, 'consejo_comunal');
+        }
     });
 }
 
-// Llenar datalist consejos comunales
-function llenarDatalistConsejos() {
-    const datalist = document.getElementById('datalist_consejos_comunales');
-    if (!datalist) return;
-    datalist.innerHTML = '';
-    consejosComunales.forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.nombre;
-        datalist.appendChild(opt);
+function mostrarDatosCliente(registro, sufijo) {
+    setTextIfExists(`nombre_cliente_${sufijo}`, registro?.nombre || 'Sin seleccionar');
+    setTextIfExists(`direccion_cliente_${sufijo}`, registro?.direccion || '-');
+    setTextIfExists(`telefono_cliente_${sufijo}`, registro?.telefono || '-');
+}
+
+/** Conecta un campo de cliente; el mismo campo acepta nombre, cédula o RIF. */
+function configurarBuscadorCliente(inputId, sufijoDatos) {
+    Buscador.conectar({
+        input: inputId,
+        tipo: 'cliente',
+        alSeleccionar: (cliente, campo) => {
+            campo.dataset.clienteId = cliente.rol_id;
+            campo.dataset.personaId = cliente.persona_id;
+            if (sufijoDatos) mostrarDatosCliente(cliente, sufijoDatos);
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.clienteId;
+            delete campo.dataset.personaId;
+            if (sufijoDatos) mostrarDatosCliente(null, sufijoDatos);
+        }
     });
 }
 
-// Autocompletar datos empresa comercial
-document.getElementById('nombre_empresa_datalist').addEventListener('change', function() {
-    const nombre = this.value;
-    const empresa = empresasComerciales.find(e => e.nombre === nombre);
-    if (empresa) {
-        document.getElementById('nombre_empresa_comercial').textContent = empresa.nombre;
-        document.getElementById('rif_empresa_comercial').textContent = empresa.rif;
-        document.getElementById('direccion_empresa_comercial').textContent = empresa.direccion;
-        document.getElementById('firmantes_empresa_comercial').textContent = empresa.firmantes;
-    }
-});
+/** Un solo campo por firmante: busca en la tabla de clientes por nombre, C.I. o RIF. */
+function configurarBuscadorFirmante(ambito, numero) {
+    const cargoId = `cargo_firmante${numero}_${ambito}`;
 
-// Autocompletar datos consejo comunal
-document.getElementById('nombre_consejo_datalist').addEventListener('change', function() {
-    const nombre = this.value;
-    const consejo = consejosComunales.find(c => c.nombre === nombre);
-    if (consejo) {
-        document.getElementById('nombre_consejo_comunal').textContent = consejo.nombre;
-        document.getElementById('rif_consejo_comunal').textContent = consejo.rif;
-        document.getElementById('direccion_consejo_comunal').textContent = consejo.direccion;
-        document.getElementById('firmantes_consejo_comunal').textContent = consejo.firmantes;
-    }
-});
+    Buscador.conectar({
+        input: `buscar_firmante${numero}_${ambito}`,
+        datalist: `datalist_firmante${numero}_${ambito}`,
+        // Buscar firmantes entre todas las personas (no solo clientes) para permitir usar
+        // personas que no necesariamente estén registradas como cliente.
+        tipo: 'persona',
+        alSeleccionar: (cliente, campo) => {
+            campo.dataset.personaId = cliente.persona_id;
+            campo.dataset.clienteId = cliente.rol_id;
+            setValueIfExists(`cedula_firmante${numero}_${ambito}`, cliente.documento);
+            setValueIfExists(`telefono_firmante${numero}_${ambito}`, cliente.telefono || '');
+            const cargo = document.getElementById(cargoId);
+            if (cargo && !cargo.value) cargo.focus();
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.personaId;
+            delete campo.dataset.clienteId;
+            limpiarDatosFirmante(ambito, numero);
+        }
+    });
+}
 
-// Inicializar datalists al cargar
-document.addEventListener('DOMContentLoaded', function() {
-    llenarDatalistEmpresas();
-    llenarDatalistConsejos();
-});
+/** Rellena el formulario de configuración con la organización elegida. */
+function rellenarFormularioOrganizacion(registro, sufijo, campoTelefono) {
+    // El campo RIF del formulario debe contener SOLO la parte numérica (numero_documento).
+    // Si el backend devuelve numero_documento lo usamos directamente; en caso contrario
+    // extraemos la parte numérica de registro.documento evitando repetir la letra tipo.
+    let rifValor = '';
+    if (registro.numero_documento) rifValor = registro.numero_documento;
+    else if (registro.documento) {
+        const d = registro.documento.toString();
+        if (d.indexOf('-') !== -1) rifValor = d.split('-', 2).slice(1).join('-');
+        else rifValor = d.substring(1);
+    }
+    setValueIfExists(`rif_${sufijo}`, rifValor || '');
+    // if registro.documento tiene formato T-12345678, rellenar el select de tipo si existe
+    const doc = registro.documento || '';
+    const tipoSel = document.getElementById(`tipo_rif_${sufijo}`);
+    if (tipoSel) {
+        let tipo = '';
+        if (doc && doc.indexOf('-') !== -1) {
+            tipo = doc.split('-', 1)[0];
+        } else if (doc) {
+            tipo = doc.charAt(0);
+        }
+        if (tipo) tipoSel.value = tipo;
+    }
+    setValueIfExists(`nombre_${sufijo}`, registro.nombre || '');
+    setValueIfExists(`direccion_${sufijo}`, registro.direccion || '');
+    setValueIfExists(campoTelefono, registro.telefono || '');
+    // Campos adicionales
+    setValueIfExists(`correo_${sufijo}`, registro.correo || '');
+    setValueIfExists(`parroquia_${sufijo}`, registro.parroquia || '');
+    setValueIfExists(`municipio_${sufijo}`, registro.municipio || '');
+    setValueIfExists(`estado_${sufijo}`, registro.estado || '');
+    // Representante legal (texto libre o persona). If tenemos persona completa, preferir su nombre.
+    if (registro.representante_persona && registro.representante_persona.nombre) {
+        setValueIfExists(`representante_${sufijo}`, registro.representante_persona.nombre);
+    } else {
+        setValueIfExists(`representante_${sufijo}`, registro.representante || '');
+    }
+    // hidden persona id
+    const hid = document.getElementById(`representante_persona_id_${sufijo}`);
+    if (hid) hid.value = registro.representante_persona_id ?? '';
+    // Rellenar cédula y teléfono del representante si el detalle lo incluye
+    if (registro.representante_persona) {
+        setValueIfExists(`cedula_representante_${sufijo}`, registro.representante_persona.documento || registro.representante_persona.numero_documento || '');
+        setValueIfExists(`telefono_representante_${sufijo}`, registro.representante_persona.telefono || '');
+    } else {
+        setValueIfExists(`cedula_representante_${sufijo}`, '');
+        setValueIfExists(`telefono_representante_${sufijo}`, '');
+    }
+}
 
-function filtrarClientesEjemplo() {
-    const cedula = document.getElementById('buscar_cedula_cliente').value.trim().toLowerCase();
-    const nombre = document.getElementById('buscar_nombre_cliente').value.trim().toLowerCase();
-    let lista = clientesEjemplo;
-    if (cedula) {
-        lista = lista.filter(c => (c.codigo || '').toLowerCase().includes(cedula));
+/**
+ * Carga detalle completo (si es necesario) y rellena formulario, firmantes y logos.
+ * No bloqueante: devuelve una promesa que se resuelve cuando terminó.
+ */
+async function cargarYRellenarOrganizacion(registro, sufijo, campoTelefono) {
+    try {
+        let detalle = registro;
+        if (registro && registro.id) {
+            // Intentar obtener el detalle completo desde el endpoint de organizaciones
+            try {
+                detalle = await Api.get(`/organizaciones/${registro.id}`) || registro;
+            } catch (err) {
+                // Fallback al registro recibido
+                detalle = registro;
+            }
+        }
+
+        rellenarFormularioOrganizacion(detalle, sufijo, campoTelefono);
+        renderFirmantesEnFormulario(detalle, sufijo);
+        renderLogosEnFormulario(detalle, sufijo);
+    } catch (err) {
+        console.error('cargarYRellenarOrganizacion', err);
     }
-    if (nombre) {
-        lista = lista.filter(c => (c.nombre || '').toLowerCase().includes(nombre));
+}
+
+/**
+ * Rellena los campos de firmantes en el formulario correspondiente.
+ * Busca los inputs por convención de ids: buscar_firmante{N}_{sufijo}, cedula_firmante{N}_{sufijo}, cargo_firmante{N}_{sufijo}, telefono_firmante{N}_{sufijo}
+ */
+function renderFirmantesEnFormulario(registro, sufijo) {
+    try {
+        const posiciones = camposFirmantes.filter(c => c.ambito === sufijo);
+        // Limpiar todos primero
+        posiciones.forEach(({ numero }) => {
+            const buscarId = document.getElementById(`buscar_firmante${numero}_${sufijo}`);
+            const cedulaId = document.getElementById(`cedula_firmante${numero}_${sufijo}`);
+            const cargoId = document.getElementById(`cargo_firmante${numero}_${sufijo}`);
+            const telId = document.getElementById(`telefono_firmante${numero}_${sufijo}`);
+            if (buscarId) { buscarId.value = ''; delete buscarId.dataset.personaId; }
+            if (cedulaId) cedulaId.value = '';
+            if (cargoId) cargoId.value = '';
+            if (telId) telId.value = '';
+        });
+
+        if (!Array.isArray(registro.firmantes)) return;
+
+        registro.firmantes.forEach((f, idx) => {
+            if (idx >= posiciones.length) return; // no hay más campos definidos
+            const numero = posiciones[idx].numero;
+            const buscarEl = document.getElementById(`buscar_firmante${numero}_${sufijo}`);
+            const cedulaEl = document.getElementById(`cedula_firmante${numero}_${sufijo}`);
+            const cargoEl = document.getElementById(`cargo_firmante${numero}_${sufijo}`);
+            const telEl = document.getElementById(`telefono_firmante${numero}_${sufijo}`);
+
+            if (buscarEl) {
+                buscarEl.value = f.nombre || f.documento || '';
+                if (f.persona_id) buscarEl.dataset.personaId = f.persona_id;
+            }
+            if (cedulaEl) cedulaEl.value = f.documento || '';
+            if (cargoEl) cargoEl.value = f.cargo || '';
+            if (telEl) telEl.value = f.telefono || '';
+        });
+    } catch (err) {
+        console.error('renderFirmantesEnFormulario', err);
     }
-    cargarClientesEjemplo(lista);
+}
+
+/**
+ * Renderiza vistas previas de logos en los formularios.
+ * Inserta imágenes junto a los inputs file con ids: logo1_{sufijo}, logo2_{sufijo}, logo_fondo_{sufijo}
+ */
+function renderLogosEnFormulario(registro, sufijo) {
+    try {
+        const tipos = { logo1: `logo1_${sufijo}`, logo2: `logo2_${sufijo}`, fondo: `logo_fondo_${sufijo}` };
+        // Eliminar previas existentes
+        Object.values(tipos).forEach(id => {
+            const input = document.getElementById(id);
+            if (!input) return;
+            // eliminar todas las previas existentes en caso de múltiples llamadas
+            const prevs = input.parentNode.querySelectorAll('.logo-preview');
+            prevs.forEach(p => p.remove());
+        });
+
+        if (!Array.isArray(registro.logos)) return;
+
+        // Normalizar y eliminar duplicados: preferimos una sola preview por tipo (logo1, logo2, fondo).
+        const wantedKeys = ['logo1', 'logo2', 'fondo'];
+        const map = { logo1: null, logo2: null, fondo: null };
+        const unused = [];
+        const seen = new Set();
+
+        registro.logos.forEach(l => {
+            if (!l || !l.ruta) return;
+            if (seen.has(l.ruta)) return; // ignorar duplicados exactos
+            seen.add(l.ruta);
+            const tipo = (l.tipo === 'fondo') ? 'fondo' : (l.tipo === 'logo2' ? 'logo2' : (l.tipo === 'logo1' ? 'logo1' : null));
+            if (tipo && map[tipo] === null) {
+                map[tipo] = l.ruta;
+            } else {
+                unused.push(l.ruta);
+            }
+        });
+
+        // Asignar logos sin tipo a keys vacías en orden
+        wantedKeys.forEach(k => {
+            if (map[k] === null && unused.length) {
+                map[k] = unused.shift();
+            }
+        });
+
+        // Renderizar una única preview por cada tipo si existe
+        wantedKeys.forEach(key => {
+            const rutaOriginal = map[key];
+            if (!rutaOriginal) return;
+            const inputId = tipos[key];
+            const input = document.getElementById(inputId);
+            if (!input) return;
+
+            const url = resolvePublicUrl(rutaOriginal);
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = key;
+            img.className = 'logo-preview';
+            img.style.maxHeight = '60px';
+            img.style.maxWidth = '180px';
+            img.style.objectFit = 'contain';
+            img.style.display = 'block';
+            img.style.marginTop = '6px';
+            img.title = rutaOriginal || '';
+
+            img.onerror = function() {
+                console.warn('No se pudo cargar la imagen de logo desde:', rutaOriginal, '=> intentada URL:', url);
+                img.src = 'images/logo.png';
+                img.style.opacity = '0.6';
+            };
+
+            input.parentNode.appendChild(img);
+            input.dataset.existingRuta = url;
+
+            // Manejador de cambio único
+            input.onchange = function(ev) {
+                const file = ev.target.files && ev.target.files[0];
+                const existingPrev = input.parentNode.querySelector('.logo-preview');
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        if (existingPrev) existingPrev.src = e.target.result;
+                        else {
+                            const p = document.createElement('img');
+                            p.className = 'logo-preview';
+                            p.src = e.target.result;
+                            p.style.maxHeight = '60px';
+                            p.style.maxWidth = '180px';
+                            p.style.objectFit = 'contain';
+                            p.style.display = 'block';
+                            p.style.marginTop = '6px';
+                            input.parentNode.appendChild(p);
+                        }
+                    };
+                    reader.readAsDataURL(file);
+                } else if (input.dataset.existingRuta) {
+                    const prevs = input.parentNode.querySelectorAll('.logo-preview');
+                    prevs.forEach(p => p.remove());
+                    const p = document.createElement('img');
+                    p.className = 'logo-preview';
+                    p.src = input.dataset.existingRuta;
+                    p.style.maxHeight = '60px';
+                    p.style.maxWidth = '180px';
+                    p.style.objectFit = 'contain';
+                    p.style.display = 'block';
+                    p.style.marginTop = '6px';
+                    input.parentNode.appendChild(p);
+                }
+            };
+        });
+    } catch (err) {
+        console.error('renderLogosEnFormulario', err);
+    }
+}
+
+function parseDocumentoCampos(sufijo) {
+    const rifInput = document.getElementById(`rif_${sufijo}`);
+    const tipoSelect = document.getElementById(`tipo_rif_${sufijo}`);
+    const raw = rifInput ? rifInput.value.trim() : '';
+    if (tipoSelect && raw) {
+        // si el usuario escribió con o sin guion, extraemos la parte numérica preservando guiones
+        const tipo = tipoSelect.value || '';
+        let numero = '';
+        if (raw.includes('-')) {
+            // Si el usuario incluyó el prefijo de tipo (p.ej. 'J-1234'), lo removemos;
+            // si no (p.ej. '22222222-2') mantenemos la cadena tal cual.
+            if (/^[A-Z]-/i.test(raw)) {
+                const parts = raw.split('-');
+                parts.shift();
+                numero = parts.join('-');
+            } else {
+                numero = raw;
+            }
+        } else {
+            numero = raw.slice(0);
+        }
+        numero = numero.replace(/[^0-9-]/g, '').replace(/\s+/g, '');
+        // Si el usuario ya escribió el tipo en el campo (p.ej. 'J-1234' o 'J1234'), respetarlo
+        const startsWithTipo = raw.toUpperCase().startsWith(tipo + '-') || raw.toUpperCase().startsWith(tipo);
+        return { documento: (startsWithTipo ? raw : (tipo ? tipo + '-' + numero : raw)), tipo_documento: tipo, numero_documento: numero };
+    }
+
+    // si no hay select, intentar parsear del campo combinado
+    if (raw) {
+        let tipo = '';
+        let numero = '';
+        if (raw.indexOf('-') !== -1) {
+            const parts = raw.split('-');
+            tipo = parts.shift().toUpperCase();
+            numero = parts.join('-');
+            numero = numero.replace(/[^0-9-]/g, '').replace(/\s+/g, '');
+        } else {
+            tipo = raw.charAt(0).toUpperCase();
+            numero = raw.slice(1).replace(/[^0-9-]/g, '').replace(/\s+/g, '');
+        }
+        return { documento: raw, tipo_documento: tipo, numero_documento: numero };
+    }
+
+    return { documento: '', tipo_documento: '', numero_documento: '' };
+}
+
+function configurarBuscadoresConfiguracionConstancias() {
+    Buscador.conectar({
+        input: 'buscar_comercio',
+        datalist: 'datalist_buscar_comercio',
+        tipo: 'empresa',
+        alSeleccionar: (registro, campo) => {
+            campo.dataset.organizacionId = registro.id;
+            // Cargar detalle completo y rellenar formulario (incluye firmantes y logos)
+            cargarYRellenarOrganizacion(registro, 'comercio', 'telefono1_comercio');
+        },
+        alLimpiar: (campo) => delete campo.dataset.organizacionId
+    });
+
+    Buscador.conectar({
+        input: 'buscar_consejo',
+        datalist: 'datalist_buscar_consejo',
+        tipo: 'consejo_comunal',
+        alSeleccionar: (registro, campo) => {
+            campo.dataset.organizacionId = registro.id;
+            // Cargar detalle completo y rellenar formulario (incluye firmantes y logos)
+            cargarYRellenarOrganizacion(registro, 'consejo', 'telefono_consejo');
+        },
+        alLimpiar: (campo) => delete campo.dataset.organizacionId
+    });
+
+    // Representante legal (buscador dinámico similar a firmantes)
+    Buscador.conectar({
+        input: 'representante_comercio',
+        datalist: 'datalist_representante_comercio',
+        tipo: 'persona',
+        alSeleccionar: (persona, campo) => {
+            campo.dataset.personaId = persona.persona_id;
+            // rellenar nombre visible y guardar persona_id en hidden
+            campo.value = persona.nombre || campo.value;
+            const hid = document.getElementById('representante_persona_id_comercio');
+            if (hid) hid.value = persona.persona_id;
+            // rellenar cédula y teléfono del representante (sin cargo)
+            setValueIfExists('cedula_representante_comercio', persona.documento || '');
+            setValueIfExists('telefono_representante_comercio', persona.telefono || '');
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.personaId;
+            const hid = document.getElementById('representante_persona_id_comercio');
+            if (hid) hid.value = '';
+            setValueIfExists('cedula_representante_comercio', '');
+            setValueIfExists('telefono_representante_comercio', '');
+        }
+    });
+
+    Buscador.conectar({
+        input: 'representante_consejo',
+        datalist: 'datalist_representante_consejo',
+        tipo: 'persona',
+        alSeleccionar: (persona, campo) => {
+            campo.dataset.personaId = persona.persona_id;
+            campo.value = persona.nombre || campo.value;
+            const hid = document.getElementById('representante_persona_id_consejo');
+            if (hid) hid.value = persona.persona_id;
+            setValueIfExists('cedula_representante_consejo', persona.documento || '');
+            setValueIfExists('telefono_representante_consejo', persona.telefono || '');
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.personaId;
+            const hid = document.getElementById('representante_persona_id_consejo');
+            if (hid) hid.value = '';
+            setValueIfExists('cedula_representante_consejo', '');
+            setValueIfExists('telefono_representante_consejo', '');
+        }
+    });
+}
+
+function configurarBuscadoresUnificados() {
+    configurarBuscadoresOrganizaciones();
+    configurarBuscadoresConfiguracionConstancias();
+
+    // Proveedor de la factura de compra
+    Buscador.conectar({
+        input: 'rif_proveedor',
+        tipo: 'proveedor',
+        alSeleccionar: (proveedor, campo) => {
+            campo.dataset.proveedorId = proveedor.rol_id;
+            renderDatosProveedorFacturaCompra({ ...proveedor, rif: proveedor.documento });
+        },
+        alLimpiar: (campo) => delete campo.dataset.proveedorId
+    });
+
+    // Cargar proveedores para selects/datalists
+    async function cargarProveedores() {
+        try {
+            const lista = await Api.get('/proveedores');
+            const select = document.getElementById('proveedor_producto');
+            const datalist = document.getElementById('datalist_proveedores');
+
+            if (select) {
+                // If it's still an input (we converted select to input), skip select population
+                if (select.tagName.toLowerCase() === 'select') {
+                    select.innerHTML = '<option value="">Seleccione un proveedor</option>' + (lista.map(p => `<option value="${p.rol_id}">${p.nombre}</option>`).join(''));
+                }
+            }
+
+            if (datalist) {
+                datalist.innerHTML = '';
+                lista.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = (p.documento || '') + ' - ' + p.nombre;
+                    datalist.appendChild(opt);
+                });
+            }
+        } catch (error) {
+            console.error('No se pudieron cargar proveedores:', error.message || error);
+        }
+    }
+
+    // Exponer para uso en otras funciones
+    window.cargarProveedores = cargarProveedores;
+
+    // Conectar buscador para el pedido a proveedor (input + datalist)
+    Buscador.conectar({
+        input: 'buscar_proveedor_pedido',
+        datalist: 'datalist_proveedores',
+        tipo: 'proveedor',
+        alSeleccionar: (prov, campo) => { campo.dataset.proveedorId = prov.rol_id; },
+        alLimpiar: (campo) => delete campo.dataset.proveedorId
+    });
+
+    // Cargar lista inicial de proveedores (solo si el usuario tiene permiso)
+    try {
+        if (typeof Api !== 'undefined' && Api.tienePermiso && Api.tienePermiso('proveedores.ver')) {
+            cargarProveedores();
+        } else {
+            // No intentar cargar si no hay permiso; evita 403 en la consola
+            console.debug('Omitiendo carga de proveedores: sin permiso proveedores.ver');
+        }
+    } catch (e) {
+        // En caso de error con Api.tienePermiso, evitar romper la carga de la app
+        console.warn('Error verificando permiso proveedores.ver:', e);
+    }
+
+    // Limpieza de datos de demo alojados en localStorage y memoria
+    function limpiarDatosLocales() {
+        try {
+            // Elimina claves que puedan haber sido usadas por demos antiguas
+            ['proveedoresFacturaCompra', 'clientesEjemplo', 'inventarioEjemplo'].forEach(k => localStorage.removeItem(k));
+        } catch (e) {
+            console.warn('No se pudo limpiar localStorage demo:', e);
+        }
+
+        // Limpiar arrays en memoria
+        if (Array.isArray(window.proveedoresFacturaCompra)) window.proveedoresFacturaCompra.length = 0;
+        if (Array.isArray(window.clientesEjemplo)) window.clientesEjemplo.length = 0;
+        if (Array.isArray(window.inventarioEjemplo)) window.inventarioEjemplo.length = 0;
+    }
+
+    limpiarDatosLocales();
+
+    // Cuando se selecciona proveedor en el pedido, mostrar datos en el panel del pedido
+    // Reconectar con comportamiento de renderizado
+    Buscador.conectar({
+        input: 'buscar_proveedor_pedido',
+        datalist: 'datalist_proveedores',
+        tipo: 'proveedor',
+        alSeleccionar: (prov, campo) => {
+            campo.dataset.proveedorId = prov.rol_id;
+            renderDatosProveedor({ ...prov, rif: prov.documento }, 'datos_proveedor_pedido');
+        },
+        alLimpiar: (campo) => {
+            delete campo.dataset.proveedorId;
+            renderDatosProveedor(null, 'datos_proveedor_pedido');
+        }
+    });
+
+    // Clientes
+    configurarBuscadorCliente('cedula_cliente_nota', null);
+    configurarBuscadorCliente('cedula_cliente_factura', 'factura');
+    configurarBuscadorCliente('cedula_cliente_comunal', 'comunal');
+    configurarBuscadorCliente('cedula_cliente_comercial', 'comercial');
+    configurarBuscadorCliente('cedula_cliente_personal1', null);
+    configurarBuscadorCliente('cedula_cliente_personal2', null);
+    // El campo de búsqueda principal de clientes ahora controla la tabla (no usar datalist aquí)
+
+    // Artículos
+    configurarBuscadorArticulo('producto_pedido', 'datalist_productos_pedido');
+    configurarBuscadorArticulo('producto_nota', 'datalist_productos_nota', {
+        precio: 'precio_unitario_nota',
+        iva: 'iva_nota'
+    });
+    configurarBuscadorArticulo('producto_factura', 'datalist_productos_factura', {
+        precio: 'precio_unitario_factura',
+        iva: 'iva_factura'
+    });
+
+    // Firmantes de constancias
+    camposFirmantes.forEach(({ ambito, numero }) => configurarBuscadorFirmante(ambito, numero));
 }
 
 // Modifica cargarClientesEjemplo para aceptar una lista opcional:
@@ -3214,17 +3723,15 @@ function cargarClientesEjemplo(lista = clientesEjemplo) {
     });
 }
 
-document.getElementById('btn_buscar_cliente').addEventListener('click', filtrarClientesEjemplo);
-document.getElementById('buscar_cedula_cliente').addEventListener('input', filtrarClientesEjemplo);
-document.getElementById('buscar_nombre_cliente').addEventListener('input', filtrarClientesEjemplo);
+// Unified client search: use a single input to search by name or document via API.
+// El tablero de tablas (Tablas.clientes) ahora gestiona la búsqueda dinámica del cliente.
 
 // Supón que tienes un array global de clientes
 window.clientesEjemplo = window.clientesEjemplo || [];
 
-// Evento para guardar cliente desde el modal
+// Evento para guardar cliente desde el modal — ahora persiste en backend vía API
 const btnGuardarClienteModal = document.querySelector('#clientModal .btn.btn-primary');
-if (btnGuardarClienteModal) btnGuardarClienteModal.addEventListener('click', function() {
-    // Obtén los valores del formulario
+if (btnGuardarClienteModal) btnGuardarClienteModal.addEventListener('click', async function() {
     const tipo = document.getElementById('tipo_id_cliente').value;
     const cedula = document.getElementById('numero_id_cliente').value.trim();
     const nombre = document.getElementById('nombre_cliente').value.trim();
@@ -3234,48 +3741,48 @@ if (btnGuardarClienteModal) btnGuardarClienteModal.addEventListener('click', fun
     const estado = document.getElementById('estado_cliente').value;
     const notas = document.getElementById('notas_cliente').value.trim();
 
-    // Validación básica
     if (!tipo || !cedula || !nombre) {
         Swal.fire('Faltan datos', 'Completa los campos obligatorios.', 'warning');
         return;
     }
 
-    // Verifica si ya existe el cliente (por cédula/RIF)
-    const codigo = tipo + '-' + cedula;
-    if (clientesEjemplo.some(c => c.codigo === codigo)) {
-        Swal.fire('Ya existe', 'El cliente con esa cédula/RIF ya está registrado.', 'error');
-        return;
-    }
-
-    // Crea el objeto cliente
-    const nuevoCliente = {
-        codigo,
+    const payload = {
+        tipo_documento: tipo,
+        numero_documento: cedula,
         nombre,
-        telefono,
-        correo,
-        estado,
-        direccion,
-        notas
+        direccion: direccion || null,
+        telefono: telefono || null,
+        correo: correo || null,
+        estado_civil: estado || null,
+        notas: notas || null
     };
 
-    // Agrega al array y actualiza la tabla
-    clientesEjemplo.push(nuevoCliente);
-    if (typeof cargarClientesEjemplo === 'function') cargarClientesEjemplo();
+    try {
+        const creado = await Api.post('/clientes', payload);
 
-    // Cierra el modal
-    const modal = bootstrap.Modal.getInstance(document.getElementById('clientModal'));
-    if (modal) modal.hide();
+        // Cierra el modal
+        const modal = bootstrap.Modal.getInstance(document.getElementById('clientModal'));
+        if (modal) modal.hide();
 
-    // Limpia el formulario
-    document.getElementById('cliente-form').reset();
+        // Limpia el formulario
+        document.getElementById('cliente-form').reset();
 
-    // Mensaje de éxito
-    Swal.fire({
-        icon: 'success',
-        title: 'Cliente registrado',
-        timer: 1200,
-        showConfirmButton: false
-    });
+        // Refrescar tabla de clientes si existe
+        if (window.Tablas && typeof window.Tablas.clientes?.cargar === 'function') {
+            Tablas.clientes.cargar(1);
+        }
+
+        Swal.fire({ icon: 'success', title: 'Cliente registrado', timer: 1200, showConfirmButton: false });
+    } catch (err) {
+        console.error('Error guardando cliente', err);
+        // Mostrar errores de validación si vienen del servidor
+        let mensaje = err.message || 'No se pudo guardar el cliente.';
+        if (err && err.errores && typeof err.errores === 'object') {
+            const detalles = Object.entries(err.errores).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n');
+            mensaje += '\n' + detalles;
+        }
+        Swal.fire({ icon: 'error', title: 'Error', text: mensaje, customClass: { popup: 'swal-long-text' } });
+    }
 });
 
 // Configurar el botón de alternar sidebar
@@ -3316,4 +3823,127 @@ document.addEventListener('DOMContentLoaded', function() {
             sidebar.classList.add('d-none');
         }
     });
+    // Guardar Consejo Comunal desde la pantalla de Configuración de Constancias
+    const formConsejo = document.getElementById('form_consejo');
+    if (formConsejo) {
+        formConsejo.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const documento = document.getElementById('rif_consejo')?.value.trim() || '';
+            const nombre = document.getElementById('nombre_consejo')?.value.trim() || '';
+            const direccion = document.getElementById('direccion_consejo')?.value.trim() || '';
+            const telefono = document.getElementById('telefono_consejo')?.value.trim() || '';
+            const correo = document.getElementById('correo_consejo')?.value.trim() || '';
+
+            // Si el buscador tiene dataset.organizacionId, actualizamos en lugar de crear
+            const buscador = document.getElementById('buscar_consejo');
+            const existenteId = buscador?.dataset.organizacionId ? Number(buscador.dataset.organizacionId) : null;
+
+            if (!documento || !nombre) {
+                Swal.fire('Faltan datos', 'Complete RIF y Nombre del consejo.', 'warning');
+                return;
+            }
+
+            try {
+                const docData = parseDocumentoCampos('consejo');
+                const payload = {
+                    documento: docData.documento || documento,
+                    tipo_documento: docData.tipo_documento || undefined,
+                    numero_documento: docData.numero_documento || undefined,
+                    parroquia: document.getElementById('parroquia_consejo')?.value.trim() || undefined,
+                    municipio: document.getElementById('municipio_consejo')?.value.trim() || undefined,
+                    estado: document.getElementById('estado_consejo')?.value.trim() || undefined,
+                    // Solo enviar el id de la persona representante; el backend resolverá los datos desde la tabla personas.
+                    representante_persona_id: (function(){ const h = document.getElementById('representante_persona_id_consejo'); if(!h) return undefined; if(h.value === '') return null; return Number(h.value); })(),
+                    nombre,
+                    direccion,
+                    telefono,
+                    correo,
+                    tipo: 'consejo_comunal'
+                };
+
+                let creado;
+                if (existenteId) {
+                    console.debug('Updating organizacion (consejo) payload', { existenteId, payload });
+                    creado = await Api.put(`/organizaciones/${existenteId}`, payload);
+                    console.debug('Update response (consejo)', creado);
+                    Swal.fire({ icon: 'success', title: 'Consejo actualizado', timer: 1200, showConfirmButton: false });
+                } else {
+                    console.debug('Creating organizacion (consejo) payload', payload);
+                    creado = await Api.post('/organizaciones', payload);
+                    console.debug('Create response (consejo)', creado);
+                    Swal.fire({ icon: 'success', title: 'Consejo guardado', timer: 1200, showConfirmButton: false });
+                }
+
+                // Rellenar formulario con los datos devueltos
+                if (creado) {
+                    const campoNombre = document.getElementById('nombre_consejo_datalist') || document.getElementById('buscar_consejo');
+                    if (campoNombre) campoNombre.dataset.organizacionId = creado.id;
+                    await postProcessOrganizacion(creado.id || creado, 'consejo');
+                }
+            } catch (err) {
+                Swal.fire('Error', err.message || 'No se pudo guardar el consejo.', 'error');
+            }
+        });
+    }
+
+    // Guardar/actualizar Comercio desde la pantalla de Configuración de Constancias
+    const formComercio = document.getElementById('form_comercio');
+    if (formComercio) {
+        formComercio.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const documento = document.getElementById('rif_comercio')?.value.trim() || '';
+            const nombre = document.getElementById('nombre_comercio')?.value.trim() || '';
+            const direccion = document.getElementById('direccion_comercio')?.value.trim() || '';
+            const telefono = document.getElementById('telefono1_comercio')?.value.trim() || '';
+            const correo = document.getElementById('correo_comercio')?.value.trim() || '';
+
+            if (!documento || !nombre) {
+                Swal.fire('Faltan datos', 'Complete RIF y Nombre del comercio.', 'warning');
+                return;
+            }
+
+            const buscador = document.getElementById('buscar_comercio');
+            const existenteId = buscador?.dataset.organizacionId ? Number(buscador.dataset.organizacionId) : null;
+
+            try {
+                const docData = parseDocumentoCampos('comercio');
+                const payload = {
+                    documento: docData.documento || documento,
+                    tipo_documento: docData.tipo_documento || undefined,
+                    numero_documento: docData.numero_documento || undefined,
+                    parroquia: document.getElementById('parroquia_comercio')?.value.trim() || undefined,
+                    municipio: document.getElementById('municipio_comercio')?.value.trim() || undefined,
+                    estado: document.getElementById('estado_comercio')?.value.trim() || undefined,
+                    // Enviar únicamente el id del representante; no se debe enviar nombre/telefono manualmente.
+                    representante_persona_id: (function(){ const h = document.getElementById('representante_persona_id_comercio'); if(!h) return undefined; if(h.value === '') return null; return Number(h.value); })(),
+                    nombre,
+                    direccion,
+                    telefono,
+                    correo,
+                    tipo: 'empresa'
+                };
+                let creado;
+                if (existenteId) {
+                    console.debug('Updating organizacion (comercio) payload', { existenteId, payload });
+                    creado = await Api.put(`/organizaciones/${existenteId}`, payload);
+                    console.debug('Update response (comercio)', creado);
+                    Swal.fire({ icon: 'success', title: 'Comercio actualizado', timer: 1200, showConfirmButton: false });
+                } else {
+                    console.debug('Creating organizacion (comercio) payload', payload);
+                    creado = await Api.post('/organizaciones', payload);
+                    console.debug('Create response (comercio)', creado);
+                    Swal.fire({ icon: 'success', title: 'Comercio guardado', timer: 1200, showConfirmButton: false });
+                }
+
+                if (creado) {
+                    const campoNombre = document.getElementById('nombre_empresa_datalist') || document.getElementById('buscar_comercio');
+                    if (campoNombre) campoNombre.dataset.organizacionId = creado.id;
+                    await postProcessOrganizacion(creado.id || creado, 'comercio');
+                }
+            } catch (err) {
+                Swal.fire('Error', err.message || 'No se pudo guardar el comercio.', 'error');
+            }
+        });
+    }
+
 });
