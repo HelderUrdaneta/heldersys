@@ -57,7 +57,7 @@ CREATE TABLE tasas_cambio (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   moneda_id      TINYINT UNSIGNED NOT NULL,
   tasa           DECIMAL(18,6) NOT NULL,   -- unidades de 'moneda' por 1 unidad base
-  vigente_desde  DATETIME NOT NULL,
+  vigente_desde  DATETIME(6) NOT NULL,
   usuario_id     INT UNSIGNED NULL,
   UNIQUE KEY uq_tasa_moneda_fecha (moneda_id, vigente_desde),
   KEY idx_tasa_vigencia (moneda_id, vigente_desde DESC),
@@ -139,6 +139,7 @@ CREATE TABLE personas (
   correo           VARCHAR(120) NULL,
   direccion        VARCHAR(255) NULL,
   estado_civil     ENUM('soltero','casado','divorciado','viudo','concubinato') NULL,
+  genero           ENUM('femenino','masculino') NULL,
   es_juridica      TINYINT(1) GENERATED ALWAYS AS (tipo_documento IN ('J','G')) STORED,
   activo           TINYINT(1) NOT NULL DEFAULT 1,
   creado_en        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -344,9 +345,13 @@ CREATE TABLE pedidos_proveedor (
 CREATE TABLE pedido_detalles (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   pedido_id   BIGINT UNSIGNED NOT NULL,
-  articulo_id INT UNSIGNED NOT NULL,
+  articulo_id INT UNSIGNED NULL,
+  nombre      VARCHAR(150) NULL,
+  codigo      VARCHAR(30) NULL,
   cantidad    DECIMAL(14,3) NOT NULL,
+  presentacion ENUM('unidad','caja','paquete','otro') NULL,
   cantidad_recibida DECIMAL(14,3) NOT NULL DEFAULT 0,
+  observaciones VARCHAR(255) NULL,
   KEY idx_pd_pedido (pedido_id),
   CONSTRAINT fk_pd_pedido   FOREIGN KEY (pedido_id)   REFERENCES pedidos_proveedor(id) ON DELETE CASCADE,
   CONSTRAINT fk_pd_articulo FOREIGN KEY (articulo_id) REFERENCES articulos(id)
@@ -405,8 +410,19 @@ CREATE TABLE documentos_venta (
   estado             ENUM('borrador','emitido','pagado','anulado') NOT NULL DEFAULT 'borrador',
   documento_origen_id BIGINT UNSIGNED NULL, -- presupuesto/nota convertida a factura
   observaciones      TEXT NULL,
+  solicitud_id       CHAR(36) NULL,
+  solicitud_hash     CHAR(64) NULL,
+  cliente_nombre     VARCHAR(150) NULL,
+  cliente_documento  VARCHAR(25) NULL,
+  cliente_direccion  VARCHAR(255) NULL,
+  cliente_telefono   VARCHAR(30) NULL,
+  usuario_nombre     VARCHAR(150) NULL,
+  numero_control     VARCHAR(30) NULL,
+  tasa_ves           DECIMAL(18,6) NULL,
+  tasa_ves_vigente_desde DATETIME(6) NULL,
   creado_en          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_docventa_numero (tipo_documento_id, numero),
+  UNIQUE KEY uq_docventa_solicitud (solicitud_id),
   KEY idx_docventa_cliente (cliente_id),
   KEY idx_docventa_fecha (fecha),
   KEY idx_docventa_estado (estado),
@@ -422,7 +438,8 @@ CREATE TABLE documentos_venta (
 CREATE TABLE documento_venta_detalles (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   documento_id   BIGINT UNSIGNED NOT NULL,
-  articulo_id    INT UNSIGNED NOT NULL,
+  articulo_id    INT UNSIGNED NULL,
+  codigo         VARCHAR(15) NULL,
   descripcion    VARCHAR(200) NOT NULL,    -- copia historica del nombre
   cantidad       DECIMAL(14,3) NOT NULL,
   precio_unitario DECIMAL(14,4) NOT NULL,  -- copia historica del precio
@@ -460,6 +477,9 @@ CREATE TABLE pagos (
   fecha          DATETIME NOT NULL,
   caja_id        TINYINT UNSIGNED NULL,
   usuario_id     INT UNSIGNED NOT NULL,
+  solicitud_id   CHAR(36) NULL,
+  solicitud_hash CHAR(64) NULL,
+  UNIQUE KEY uq_pago_solicitud (solicitud_id),
   KEY idx_pagos_documento (documento_id),
   KEY idx_pagos_fecha (fecha),
   CONSTRAINT fk_pagos_documento FOREIGN KEY (documento_id)  REFERENCES documentos_venta(id),
@@ -492,6 +512,9 @@ CREATE TABLE seguimientos_cobro (
   observacion  TEXT NOT NULL,
   nuevo_plazo  DATE NULL,
   usuario_id   INT UNSIGNED NOT NULL,
+  solicitud_id CHAR(36) NULL,
+  solicitud_hash CHAR(64) NULL,
+  UNIQUE KEY uq_seguimiento_solicitud (solicitud_id),
   KEY idx_seg_cuenta (cuenta_id),
   CONSTRAINT fk_seg_cuenta  FOREIGN KEY (cuenta_id)  REFERENCES cuentas_por_cobrar(id) ON DELETE CASCADE,
   CONSTRAINT fk_seg_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
@@ -520,6 +543,9 @@ CREATE TABLE constancias (
   organizacion_id    INT UNSIGNED NULL,       -- consejo comunal o empresa
   fecha_emision      DATETIME NOT NULL,
   contenido          TEXT NULL,               -- texto final renderizado
+  datos_formulario   MEDIUMTEXT NULL,           -- campos y datos de impresión al emitir
+  version            INT UNSIGNED NOT NULL DEFAULT 1,
+  actualizada_en     DATETIME NULL,
   estado             ENUM('emitida','anulada') NOT NULL DEFAULT 'emitida',
   usuario_id         INT UNSIGNED NOT NULL,
   UNIQUE KEY uq_constancia_ref (numero_referencia),
@@ -569,6 +595,13 @@ CREATE TABLE asientos (
   documento_id BIGINT UNSIGNED NULL,
   usuario_id  INT UNSIGNED NOT NULL,
   creado_en   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  clave_origen VARCHAR(64) NULL,
+  solicitud_id CHAR(36) NULL,
+  solicitud_hash CHAR(64) NULL,
+  version INT UNSIGNED NOT NULL DEFAULT 1,
+  anulado TINYINT(1) NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_asiento_origen (clave_origen),
+  UNIQUE KEY uq_asiento_solicitud (solicitud_id),
   KEY idx_asiento_fecha (fecha),
   CONSTRAINT fk_asiento_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB;
@@ -628,7 +661,7 @@ SELECT m.id AS moneda_id, m.codigo, m.simbolo, t.tasa, t.vigente_desde
 FROM monedas m
 JOIN tasas_cambio t ON t.id = (
   SELECT t2.id FROM tasas_cambio t2
-  WHERE t2.moneda_id = m.id AND t2.vigente_desde <= NOW()
+  WHERE t2.moneda_id = m.id AND t2.vigente_desde <= NOW(6)
   ORDER BY t2.vigente_desde DESC, t2.id DESC LIMIT 1
 );
 
@@ -664,7 +697,7 @@ GROUP BY a.id;
 CREATE OR REPLACE VIEW v_clientes AS
 SELECT c.id, c.persona_id, p.tipo_documento, p.numero_documento,
        CONCAT(p.tipo_documento, '-', p.numero_documento) AS documento,
-       p.nombre, p.telefono, p.correo, p.direccion, p.estado_civil,
+       p.nombre, p.telefono, p.correo, p.direccion, p.estado_civil, p.genero,
        c.limite_credito, c.dias_credito, c.nivel_precio_id, c.notas, c.activo
 FROM clientes c
 JOIN personas p ON p.id = c.persona_id;

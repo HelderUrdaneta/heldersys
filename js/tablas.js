@@ -101,6 +101,7 @@ const Tablas = (() => {
                     correo: c.correo || '',
                     direccion: c.direccion || '',
                     estado: c.estado_civil || '',
+                    genero: c.genero || '',
                     notas: c.notas || ''
                 }));
 
@@ -216,6 +217,8 @@ const Tablas = (() => {
     // ---------------------------- Inventario ----------------------------
     const inventario = {
         pagina: 1,
+        solicitud: 0,
+        filtrosConectados: false,
 
         filtros() {
             return {
@@ -229,6 +232,7 @@ const Tablas = (() => {
             const tbody = document.getElementById('tbody_inventario');
             if (!tbody) return;
 
+            const solicitud = ++this.solicitud;
             this.pagina = pagina;
             tbody.innerHTML = filaVacia(7, 'Cargando...');
 
@@ -243,6 +247,7 @@ const Tablas = (() => {
                 if (tipo) consulta.set('tipo', tipo);
 
                 const respuesta = await Api.get(`/articulos?${consulta}`, { conMeta: true });
+                if (solicitud !== this.solicitud) return;
                 const filas = respuesta.datos;
 
                 inventarioEjemplo = filas.map(a => ({
@@ -255,7 +260,8 @@ const Tablas = (() => {
                     mayor: Number(a.precio_mayor || 0),
                     mayormayor: Number(a.precio_mayor_mayor || 0),
                     categoria: a.departamento_nombre,
-                    tipo: a.tipo
+                    tipo: a.tipo,
+                    img: a.imagen || ''
                 }));
 
                 if (!filas.length) {
@@ -272,7 +278,9 @@ const Tablas = (() => {
                         return `
                             <tr data-preciousd="${escapar(a.precio_detal || 0)}">
                                 <td>${escapar(a.codigo)}</td>
-                                <td><i class="fas ${esServicio ? 'fa-concierge-bell' : 'fa-box'} text-secondary fa-lg"></i></td>
+                                <td>${a.imagen
+                                    ? `<img src="${escapar(resolvePublicUrl(a.imagen))}" alt="${escapar(a.nombre)}" style="width:48px;height:48px;object-fit:cover">`
+                                    : `<i class="fas ${esServicio ? 'fa-concierge-bell' : 'fa-box'} text-secondary fa-lg"></i>`}</td>
                                 <td>${escapar(a.nombre)}</td>
                                 <td>${escapar(a.descripcion || '-')}</td>
                                 <td>${stock}</td>
@@ -295,6 +303,7 @@ const Tablas = (() => {
 
                 if (typeof refrescarPreciosInventario === 'function') refrescarPreciosInventario();
             } catch (error) {
+                if (solicitud !== this.solicitud) return;
                 tbody.innerHTML = filaVacia(7, `No se pudo cargar el inventario: ${escapar(error.message)}`);
             }
         },
@@ -321,6 +330,8 @@ const Tablas = (() => {
         },
 
         conectarFiltros() {
+            if (this.filtrosConectados) return;
+            this.filtrosConectados = true;
             let temporizador = null;
             document.getElementById('buscar_inventario')?.addEventListener('input', () => {
                 clearTimeout(temporizador);
@@ -428,28 +439,45 @@ const Tablas = (() => {
         }
     };
 
-    /** Llena el filtro de departamentos con los que existen en la base de datos. */
-    async function cargarFiltroDepartamentos() {
-        const select = document.getElementById('filtro_departamento_inventario');
-        if (!select) return;
-
-        try {
-            const catalogos = await Api.get('/catalogos');
-            catalogos.departamentos.forEach(d => {
-                const opcion = document.createElement('option');
-                opcion.value = d.letra;
-                opcion.textContent = `${d.nombre} (${d.letra})`;
-                select.appendChild(opcion);
-            });
-        } catch (error) {
-            console.error('Catálogo de departamentos:', error.message);
-        }
+    let solicitudDepartamentos = null;
+    function cargarDepartamentos() {
+        if (solicitudDepartamentos) return solicitudDepartamentos;
+        solicitudDepartamentos = (async () => {
+            const campos = [
+                { id: 'filtro_departamento_inventario', error: 'error_departamentos_inventario', inicial: 'Todos los departamentos', valor: d => d.letra },
+                { id: 'departamento_servicio', error: 'error_departamentos_servicio', inicial: 'Seleccione', valor: d => String(d.id) }
+            ];
+            try {
+                const catalogos = await Api.get('/catalogos');
+                if (!Array.isArray(catalogos.departamentos) || !catalogos.departamentos.length) {
+                    throw new Error('No hay departamentos activos.');
+                }
+                campos.forEach(({ id, error, inicial, valor }) => {
+                    const select = document.getElementById(id);
+                    if (!select) return;
+                    const seleccionado = select.value;
+                    select.replaceChildren(new Option(inicial, ''));
+                    catalogos.departamentos.forEach(d => select.add(new Option(`${d.nombre} (${d.letra})`, valor(d))));
+                    select.value = Array.from(select.options).some(opcion => opcion.value === seleccionado) ? seleccionado : '';
+                    document.getElementById(error).hidden = true;
+                });
+            } catch (error) {
+                campos.forEach(({ error: id }) => {
+                    const aviso = document.getElementById(id);
+                    if (aviso) aviso.hidden = false;
+                });
+                console.error('Catálogo de departamentos:', error.message);
+            } finally {
+                solicitudDepartamentos = null;
+            }
+        })();
+        return solicitudDepartamentos;
     }
 
     async function iniciar() {
         clientes.conectarFiltros();
         inventario.conectarFiltros();
-        await cargarFiltroDepartamentos();
+        await cargarDepartamentos();
         await Promise.all([clientes.cargar(1), inventario.cargar(1)]);
         // Iniciar cargador de organizaciones (consultar comercios/consejos)
         if (typeof organizaciones !== 'undefined' && organizaciones) {
@@ -458,7 +486,7 @@ const Tablas = (() => {
         }
     }
 
-    return { clientes, inventario, organizaciones, iniciar, escapar };
+    return { clientes, inventario, organizaciones, iniciar, cargarDepartamentos, escapar };
 })();
 
 // Funciones globales para interacción con la lista de organizaciones

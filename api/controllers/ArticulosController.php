@@ -13,14 +13,14 @@ use App\Core\ApiException;
 use App\Core\Auth;
 use App\Core\Correlativo;
 use App\Core\Database;
+use App\Core\ImagenesArticulo;
+use App\Core\Inventario;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Validator;
 
 final class ArticulosController
 {
-    private const NIVELES = ['detal', 'mayor', 'mayor_mayor'];
-
     public function listar(Request $request): void
     {
         $where = ['1 = 1'];
@@ -51,7 +51,9 @@ final class ArticulosController
         $porPagina = min(100, max(1, (int) $request->query('por_pagina', 10)));
 
         $stmt = Database::conexion()->prepare(
-            "SELECT * FROM v_articulos_catalogo WHERE $condicion ORDER BY codigo LIMIT :limite OFFSET :salto"
+            "SELECT v_articulos_catalogo.*,
+                    (SELECT a.imagen FROM articulos a WHERE a.id = v_articulos_catalogo.id) AS imagen
+             FROM v_articulos_catalogo WHERE $condicion ORDER BY codigo LIMIT :limite OFFSET :salto"
         );
         foreach ($params as $clave => $valor) {
             $stmt->bindValue(":$clave", $valor);
@@ -92,8 +94,21 @@ final class ArticulosController
             throw new ApiException('Articulo no encontrado.', 404);
         }
 
+        $detalle = Database::primero(
+            'SELECT a.departamento_id, a.unidad_id, a.tasa_iva_compra, a.costo_promedio,
+                    a.proveedor_id, a.imagen, p.id AS proveedor_persona_id, p.nombre AS proveedor_nombre
+             FROM articulos a
+             LEFT JOIN proveedores pr ON pr.id = a.proveedor_id
+             LEFT JOIN personas p ON p.id = pr.persona_id
+             WHERE a.id = :id',
+            ['id' => $articulo['id']]
+        );
+        if ($detalle === null) {
+            throw new ApiException('Articulo no encontrado.', 404);
+        }
+        $articulo = array_merge($articulo, $detalle);
         $articulo['codigos_barra'] = array_column(
-            Database::consultar('SELECT codigo FROM articulo_codigos_barra WHERE articulo_id = :id', ['id' => $articulo['id']]),
+            Database::consultar('SELECT codigo FROM articulo_codigos_barra WHERE articulo_id = :id ORDER BY id', ['id' => $articulo['id']]),
             'codigo'
         );
 
@@ -102,9 +117,27 @@ final class ArticulosController
 
     public function crear(Request $request): void
     {
-        $datos = $this->validarEntrada($request->cuerpo());
+        $entrada = ImagenesArticulo::datos($request);
+        $adjunta = ImagenesArticulo::adjunta($entrada);
+        ImagenesArticulo::validarArchivos($adjunta ? ['imagen'] : []);
+        $datos = $this->validarEntrada($entrada);
+        if ($datos['tipo'] === 'servicio') {
+            if (!isset($entrada['precios']) || !is_array($entrada['precios'])) {
+                throw new ApiException('Indique el precio del servicio.', 422);
+            }
+            $entrada['precios'] = Validator::validar($entrada['precios'], [
+                'detal' => 'requerido|decimal|min:0|max:9999999999.9999',
+                'mayor' => 'opcional|decimal|min:0|max:9999999999.9999',
+                'mayor_mayor' => 'opcional|decimal|min:0|max:9999999999.9999',
+            ]);
+            foreach ($entrada['precios'] as $precio) {
+                if ($precio !== null && round($precio, 4) != $precio) {
+                    throw new ApiException('Los precios admiten hasta 4 decimales.', 422);
+                }
+            }
+        }
 
-        $id = Database::transaccion(function () use ($datos, $request) {
+        $id = ImagenesArticulo::transaccion(function (array &$imagenes) use ($datos, $entrada, $adjunta) {
             $depto = Database::primero(
                 'SELECT id, letra FROM departamentos WHERE id = :id AND activo = 1',
                 ['id' => $datos['departamento_id']]
@@ -115,6 +148,9 @@ final class ArticulosController
 
             $codigo = Correlativo::codigoArticulo($depto['letra'], $datos['tipo']);
             $esServicio = $datos['tipo'] === 'servicio';
+            $proveedorId = $datos['proveedor_persona_id'] !== null
+                ? Inventario::proveedorDePersona($datos['proveedor_persona_id'])
+                : $datos['proveedor_id'];
 
             // El sufijo (E) marca visualmente los articulos exentos.
             $nombre = trim($datos['nombre']);
@@ -122,6 +158,11 @@ final class ArticulosController
                 $nombre .= ' (E)';
             }
 
+            $imagen = $datos['imagen'] ?? null;
+            if ($adjunta) {
+                $imagen = ImagenesArticulo::guardar('imagen');
+                $imagenes[] = $imagen;
+            }
             $articuloId = Database::insertar('articulos', [
                 'tipo'            => $datos['tipo'],
                 'codigo'          => $codigo,
@@ -135,22 +176,21 @@ final class ArticulosController
                 'costo_promedio'  => $datos['costo'] ?? 0,
                 'stock_actual'    => 0,
                 'stock_critico'   => $datos['stock_critico'] ?? 0,
-                'proveedor_id'    => $datos['proveedor_id'] ?? null,
-                'imagen'          => $datos['imagen'] ?? null,
+                'proveedor_id'    => $proveedorId,
+                'imagen'          => $imagen,
                 'maneja_stock'    => $esServicio ? 0 : 1,
             ]);
 
-            $this->guardarPrecios($articuloId, $request->cuerpo('precios', []));
-            $this->guardarCodigosBarra($articuloId, $request->cuerpo('codigos_barra', []));
+            Inventario::guardarPrecios($articuloId, $entrada['precios'] ?? []);
+            $this->guardarCodigosBarra($articuloId, $entrada['codigos_barra'] ?? []);
 
             $stockInicial = (float) ($datos['stock_inicial'] ?? 0);
             if (!$esServicio && $stockInicial > 0) {
-                $this->registrarMovimiento($articuloId, 'entrada', 'inicial', $stockInicial, (float) ($datos['costo'] ?? 0), null);
+                Inventario::registrarMovimiento($articuloId, 'entrada', 'inicial', $stockInicial, (float) ($datos['costo'] ?? 0), null);
             }
 
             return $articuloId;
         });
-
         Response::creado(Database::primero('SELECT * FROM v_articulos_catalogo WHERE id = :id', ['id' => $id]));
     }
 
@@ -161,15 +201,21 @@ final class ArticulosController
             throw new ApiException('Articulo no encontrado.', 404);
         }
 
-        $datos = $this->validarEntrada($request->cuerpo());
+        $entrada = ImagenesArticulo::datos($request);
+        $adjunta = ImagenesArticulo::adjunta($entrada);
+        ImagenesArticulo::validarArchivos($adjunta ? ['imagen'] : []);
+        $datos = $this->validarEntrada($entrada);
 
-        Database::transaccion(function () use ($id, $datos, $request) {
+        ImagenesArticulo::transaccion(function (array &$imagenes) use ($id, $datos, $entrada, $adjunta) {
+            $proveedorId = $datos['proveedor_persona_id'] !== null
+                ? Inventario::proveedorDePersona($datos['proveedor_persona_id'])
+                : $datos['proveedor_id'];
             $nombre = trim($datos['nombre']);
             if (!empty($datos['exento']) && !str_ends_with($nombre, '(E)')) {
                 $nombre .= ' (E)';
             }
 
-            Database::actualizar('articulos', [
+            $cambios = [
                 'nombre'          => $nombre,
                 'descripcion'     => $datos['descripcion'] ?? null,
                 'unidad_id'       => $datos['unidad_id'] ?? null,
@@ -177,14 +223,21 @@ final class ArticulosController
                 'tasa_iva_compra' => $datos['tasa_iva_compra'] ?? 16,
                 'tasa_iva_venta'  => $datos['tasa_iva_venta'] ?? 16,
                 'stock_critico'   => $datos['stock_critico'] ?? 0,
-                'proveedor_id'    => $datos['proveedor_id'] ?? null,
-                'imagen'          => $datos['imagen'] ?? null,
-            ], 'id = :id', ['id' => $id]);
+                'proveedor_id'    => $proveedorId,
+            ];
+            if ($adjunta) {
+                $cambios['imagen'] = ImagenesArticulo::guardar('imagen');
+                $imagenes[] = $cambios['imagen'];
+            } elseif (array_key_exists('imagen', $entrada)) {
+                $cambios['imagen'] = $datos['imagen'];
+            }
+            Database::actualizar('articulos', $cambios, 'id = :id', ['id' => $id]);
 
-            $this->guardarPrecios($id, $request->cuerpo('precios', []));
-            $this->guardarCodigosBarra($id, $request->cuerpo('codigos_barra', []));
+            Inventario::guardarPrecios($id, $entrada['precios'] ?? []);
+            if (isset($entrada['codigos_barra'])) {
+                $this->guardarCodigosBarra($id, $entrada['codigos_barra']);
+            }
         });
-
         Response::ok(Database::primero('SELECT * FROM v_articulos_catalogo WHERE id = :id', ['id' => $id]), 'Articulo actualizado.');
     }
 
@@ -199,7 +252,7 @@ final class ArticulosController
         Database::transaccion(function () use ($id, $datos) {
             $cantidad = (float) $datos['cantidad'];
             $tipo = $cantidad >= 0 ? 'entrada' : 'salida';
-            $this->registrarMovimiento($id, $tipo, 'ajuste', abs($cantidad), 0, $datos['observacion']);
+            Inventario::registrarMovimiento($id, $tipo, 'ajuste', abs($cantidad), 0, $datos['observacion']);
         });
 
         Response::ok(Database::primero('SELECT * FROM v_articulos_catalogo WHERE id = :id', ['id' => $id]), 'Stock ajustado.');
@@ -210,79 +263,30 @@ final class ArticulosController
         Response::ok(Database::consultar('SELECT * FROM v_articulos_catalogo WHERE en_alerta = 1 ORDER BY codigo'));
     }
 
-    private function registrarMovimiento(
-        int $articuloId,
-        string $tipo,
-        string $origen,
-        float $cantidad,
-        float $costo,
-        ?string $observacion,
-        ?int $documentoId = null
-    ): void {
-        $articulo = Database::primero('SELECT stock_actual FROM articulos WHERE id = :id FOR UPDATE', ['id' => $articuloId]);
-        if ($articulo === null) {
-            throw new ApiException('Articulo no encontrado.', 404);
-        }
-
-        $saldo = (float) $articulo['stock_actual'] + ($tipo === 'salida' ? -$cantidad : $cantidad);
-        if ($saldo < 0) {
-            throw new ApiException('Stock insuficiente para la operacion.', 409);
-        }
-
-        Database::insertar('movimientos_inventario', [
-            'articulo_id'      => $articuloId,
-            'fecha'            => date('Y-m-d H:i:s'),
-            'tipo'             => $tipo,
-            'origen'           => $origen,
-            'documento_id'     => $documentoId,
-            'cantidad'         => $cantidad,
-            'costo_unitario'   => $costo,
-            'saldo_resultante' => $saldo,
-            'usuario_id'       => Auth::id() ?: null,
-            'observacion'      => $observacion,
-        ]);
-
-        Database::ejecutar(
-            'UPDATE articulos SET stock_actual = :saldo WHERE id = :id',
-            ['saldo' => $saldo, 'id' => $articuloId]
-        );
-    }
-
-    /** Historifica precios: inserta una nueva vigencia en lugar de sobrescribir. */
-    private function guardarPrecios(int $articuloId, mixed $precios): void
-    {
-        if (!is_array($precios)) {
-            return;
-        }
-
-        $niveles = Database::consultar('SELECT id, codigo FROM niveles_precio');
-        $mapa = array_column($niveles, 'id', 'codigo');
-        $ahora = date('Y-m-d H:i:s');
-
-        foreach (self::NIVELES as $nivel) {
-            if (!isset($precios[$nivel]) || !is_numeric($precios[$nivel])) {
-                continue;
-            }
-
-            Database::ejecutar(
-                'INSERT INTO articulo_precios (articulo_id, nivel_precio_id, precio, vigente_desde)
-                 VALUES (:a, :n, :p, :f)
-                 ON DUPLICATE KEY UPDATE precio = VALUES(precio)',
-                ['a' => $articuloId, 'n' => $mapa[$nivel], 'p' => (float) $precios[$nivel], 'f' => $ahora]
-            );
-        }
-    }
-
     private function guardarCodigosBarra(int $articuloId, mixed $codigos): void
     {
         if (!is_array($codigos)) {
-            return;
+            throw new ApiException('Los códigos de barras no son válidos.', 422);
         }
 
+        $limpios = [];
+        foreach ($codigos as $codigo) {
+            if (!is_string($codigo) || mb_strlen(trim($codigo)) > 50) {
+                throw new ApiException('El código de barras no es válido.', 422);
+            }
+            $codigo = trim($codigo);
+            if ($codigo !== '' && !in_array($codigo, $limpios, true)) {
+                $existente = Database::primero('SELECT articulo_id FROM articulo_codigos_barra WHERE codigo = :codigo', ['codigo' => $codigo]);
+                if ($existente !== null && (int) $existente['articulo_id'] !== $articuloId) {
+                    throw new ApiException('El código de barras ya pertenece a otro artículo.', 409);
+                }
+                $limpios[] = $codigo;
+            }
+        }
         Database::ejecutar('DELETE FROM articulo_codigos_barra WHERE articulo_id = :id', ['id' => $articuloId]);
-        foreach (array_filter(array_map('trim', $codigos)) as $codigo) {
+        foreach ($limpios as $codigo) {
             Database::ejecutar(
-                'INSERT IGNORE INTO articulo_codigos_barra (articulo_id, codigo) VALUES (:a, :c)',
+                'INSERT INTO articulo_codigos_barra (articulo_id, codigo) VALUES (:a, :c)',
                 ['a' => $articuloId, 'c' => $codigo]
             );
         }
@@ -303,6 +307,7 @@ final class ArticulosController
             'stock_inicial'   => 'opcional|decimal|min:0',
             'stock_critico'   => 'opcional|decimal|min:0',
             'proveedor_id'    => 'opcional|entero|min:1',
+            'proveedor_persona_id' => 'opcional|entero|min:1',
             'imagen'          => 'opcional|texto|max:255',
         ]);
     }

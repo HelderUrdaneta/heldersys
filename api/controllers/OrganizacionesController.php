@@ -13,11 +13,16 @@ final class OrganizacionesController
 {
     public function ver(Request $request): void
     {
-        $id = (int) $request->parametro('id');
+        Response::ok(self::obtener((int) $request->parametro('id')));
+    }
+
+    public static function obtener(int $id): array
+    {
         $fila = Database::primero(
             'SELECT o.id, o.tipo, COALESCE((SELECT d2.parroquia FROM direcciones d2 WHERE d2.organizacion_id = o.id AND d2.activo=1 ORDER BY d2.creado_en DESC LIMIT 1), o.parroquia) AS parroquia, COALESCE((SELECT d2.municipio FROM direcciones d2 WHERE d2.organizacion_id = o.id AND d2.activo=1 ORDER BY d2.creado_en DESC LIMIT 1), o.municipio) AS municipio, COALESCE((SELECT d2.estado FROM direcciones d2 WHERE d2.organizacion_id = o.id AND d2.activo=1 ORDER BY d2.creado_en DESC LIMIT 1), o.estado) AS estado, o.representante, o.representante_persona_id, o.observaciones, o.activo, p.id AS persona_id, p.tipo_documento, p.numero_documento, CONCAT(p.tipo_documento, "-", p.numero_documento) AS documento, p.nombre, p.telefono, p.correo, COALESCE((SELECT d.calle FROM direcciones d WHERE d.persona_id = p.id AND d.activo=1 ORDER BY d.creado_en DESC LIMIT 1), p.direccion) AS direccion FROM organizaciones o JOIN personas p ON p.id = o.persona_id WHERE o.id = :id',
             ['id' => $id]
         );
+        if ($fila === null) throw new ApiException('Organización no encontrada.', 404);
 
         // incluir datos básicos del representante persona si existe
         if (!empty($fila['representante_persona_id'])) {
@@ -25,8 +30,6 @@ final class OrganizacionesController
         } else {
             $fila['representante_persona'] = null;
         }
-
-        if ($fila === null) throw new ApiException('Organización no encontrada.', 404);
 
         // Firmantes
         $firmantes = Database::consultar('SELECT f.id, f.cargo, f.telefono, f.orden, p.id AS persona_id, CONCAT(p.tipo_documento, "-", p.numero_documento) AS documento, p.nombre FROM organizacion_firmantes f LEFT JOIN personas p ON p.id = f.persona_id WHERE f.organizacion_id = :id ORDER BY f.orden', ['id' => $id]);
@@ -37,7 +40,7 @@ final class OrganizacionesController
         $fila['firmantes'] = $firmantes;
         $fila['logos'] = $logos;
 
-        Response::ok($fila);
+        return $fila;
     }
     public function crear(Request $request): void
     {

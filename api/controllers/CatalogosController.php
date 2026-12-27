@@ -10,6 +10,7 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\ApiException;
 use App\Core\Database;
 use App\Core\Request;
 use App\Core\Response;
@@ -43,29 +44,31 @@ final class CatalogosController
     public function guardarTasas(Request $request): void
     {
         $tasas = $request->cuerpo('tasas');
-        if (!is_array($tasas) || $tasas === []) {
-            Response::error('Debe enviar al menos una tasa.', 422);
+        if (!is_array($tasas) || $tasas === [] || count($tasas)>2) {
+            throw new ApiException('Debe enviar las tasas de VES y/o COP.', 422);
         }
-
-        Database::transaccion(function () use ($tasas) {
-            $ahora = date('Y-m-d H:i:s');
-            foreach ($tasas as $item) {
-                $datos = Validator::validar((array) $item, [
+        $validadas=[];
+        foreach ($tasas as $item) {
+            if (!is_array($item) || !is_string($item['codigo'] ?? null)) throw new ApiException('La tasa no es válida.',422);
+            $datos = Validator::validar($item, [
                     'codigo' => 'requerido|texto|max:3',
-                    'tasa'   => 'requerido|decimal|min:0.000001',
+                    'tasa'   => 'requerido|decimal|min:0.000001|max:999999999999.999999',
                 ]);
-
-                $moneda = Database::primero('SELECT id FROM monedas WHERE codigo = :c', ['c' => strtoupper($datos['codigo'])]);
-                if ($moneda === null) {
-                    continue;
-                }
-
-                Database::ejecutar(
-                    'INSERT INTO tasas_cambio (moneda_id, tasa, vigente_desde, usuario_id)
-                     VALUES (:m, :t, :f, :u)
-                     ON DUPLICATE KEY UPDATE tasa = VALUES(tasa), usuario_id = VALUES(usuario_id)',
-                    ['m' => $moneda['id'], 't' => $datos['tasa'], 'f' => $ahora, 'u' => Auth::id() ?: null]
-                );
+            $codigo=strtoupper($datos['codigo']);
+            if (!in_array($codigo,['VES','COP'],true) || isset($validadas[$codigo]) || round($datos['tasa'],6)!=$datos['tasa']) {
+                throw new ApiException('Moneda inválida, repetida o tasa con más de seis decimales.',422);
+            }
+            $validadas[$codigo]=$datos['tasa'];
+        }
+        ksort($validadas);
+        Database::transaccion(function () use ($validadas) {
+            foreach ($validadas as $codigo=>$tasa) {
+                $moneda=Database::primero('SELECT id FROM monedas WHERE codigo=:c AND activa=1 FOR UPDATE',['c'=>$codigo]);
+                if (!$moneda) throw new ApiException('La moneda no está activa o no existe.',422);
+                $ahora=Database::primero('SELECT NOW(6) AS fecha')['fecha'];
+                Database::insertar('tasas_cambio',['moneda_id'=>$moneda['id'],'tasa'=>$tasa,'vigente_desde'=>$ahora,'usuario_id'=>Auth::id()]);
+                Database::insertar('bitacora',['usuario_id'=>Auth::id(),'tabla'=>'tasas_cambio','registro_id'=>null,'accion'=>'crear',
+                    'datos'=>json_encode(['codigo'=>$codigo,'tasa'=>$tasa,'vigente_desde'=>$ahora],JSON_THROW_ON_ERROR)]);
             }
         });
 

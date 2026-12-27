@@ -147,6 +147,7 @@ final class ClientesController
                 'correo'           => $datos['correo'] ?? null,
                 'direccion'        => $datos['direccion'] ?? null,
                 'estado_civil'     => $datos['estado_civil'] ?? null,
+                'genero'           => $datos['genero'] ?? null,
             ], 'id = :pid', ['pid' => $cliente['persona_id']]);
 
             Database::actualizar('clientes', [
@@ -197,6 +198,7 @@ final class ClientesController
             'correo'           => 'opcional|correo|max:120',
             'direccion'        => 'opcional|texto|max:255',
             'estado_civil'     => 'opcional|en:soltero,casado,divorciado,viudo,concubinato',
+            'genero'           => 'opcional|en:femenino,masculino',
             'limite_credito'   => 'opcional|decimal|min:0',
             'dias_credito'     => 'opcional|entero|min:0|max:365',
             'nivel_precio_id'  => 'opcional|entero|min:1',
@@ -215,13 +217,18 @@ final class ClientesController
         );
 
         if ($persona !== null) {
-            Database::actualizar('personas', [
+            $actualizar = [
                 'nombre'       => $datos['nombre'],
                 'telefono'     => $datos['telefono'] ?? null,
                 'correo'       => $datos['correo'] ?? null,
                 'direccion'    => $datos['direccion'] ?? null,
                 'estado_civil' => $datos['estado_civil'] ?? null,
-            ], 'id = :id', ['id' => $persona['id']]);
+            ];
+            if ($datos['genero'] !== null) {
+                $actualizar['genero'] = $datos['genero'];
+            }
+
+            Database::actualizar('personas', $actualizar, 'id = :id', ['id' => $persona['id']]);
 
             return (int) $persona['id'];
         }
@@ -234,6 +241,7 @@ final class ClientesController
             'correo'           => $datos['correo'] ?? null,
             'direccion'        => $datos['direccion'] ?? null,
             'estado_civil'     => $datos['estado_civil'] ?? null,
+            'genero'           => $datos['genero'] ?? null,
         ]);
     }
 }

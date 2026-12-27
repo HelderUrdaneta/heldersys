@@ -121,7 +121,7 @@ if (!extension_loaded('pdo_mysql')) {
                     <ul id="ventas-submenu" class="sidebar-submenu collapse">
                         <li><a href="javascript:void(0)" data-page="nota_entrega"><i class="fas fa-file-alt"></i> Nota de Entrega/Presupuesto</a></li>
                         <li><a href="javascript:void(0)" data-page="factura"><i class="fas fa-file-invoice-dollar"></i> Generar Factura</a></li>
-                        <li><a href="javascript:void(0)" data-page="consulta_documentos"><i class="fas fa-search"></i> Consultar Documentos</a></li>
+                        <li id="menu-consulta-documentos"><a href="javascript:void(0)" data-page="consulta_documentos"><i class="fas fa-search"></i> Consultar Documentos</a></li>
                         <li><a href="javascript:void(0)" data-page="cuentas_cobrar"><i class="fas fa-hand-holding-usd"></i> Cobrar Factura</a></li>
                     </ul>
                 </li>
@@ -138,6 +138,7 @@ if (!extension_loaded('pdo_mysql')) {
                         <li><a href="javascript:void(0)" data-page="constancia_comunal"><i class="fas fa-home"></i> Consejo Comunal</a></li>
                         <li><a href="javascript:void(0)" data-page="constancia_comercial"><i class="fas fa-building"></i> Comerciales</a></li>
                         <li><a href="javascript:void(0)" data-page="constancia_personal"><i class="fas fa-user"></i> Personales</a></li>
+                        <li><a href="javascript:void(0)" data-page="consulta_constancias"><i class="fas fa-search"></i> Consultar Cartas Generadas</a></li>
                         <li><a href="javascript:void(0)" data-page="configuracion_constancias"><i class="fas fa-cogs me-2"></i>Configuración de Constancias </a></li>
                     </ul>
                 </li>
@@ -216,42 +217,43 @@ if (!extension_loaded('pdo_mysql')) {
                             <div class="col-md-6">
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">RIF del Negocio</label>
-                                    <input type="text" class="form-control" id="rif_negocio" required>
+                                    <input type="text" class="form-control" id="rif_negocio" maxlength="20" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Nombre del Negocio</label>
-                                    <input type="text" class="form-control" id="nombre_negocio" required>
+                                    <input type="text" class="form-control" id="nombre_negocio" maxlength="150" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Dirección</label>
-                                    <textarea class="form-control" id="direccion_negocio" rows="2" required></textarea>
+                                    <textarea class="form-control" id="direccion_negocio" rows="2" maxlength="255" required></textarea>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Representante Legal</label>
-                                    <input type="text" class="form-control" id="representante_negocio" required>
+                                    <input type="text" class="form-control" id="representante_negocio" maxlength="150" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Teléfono</label>
-                                    <input type="text" class="form-control" id="telefono_negocio">
+                                    <input type="text" class="form-control" id="telefono_negocio" maxlength="30">
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Correo Electrónico</label>
-                                    <input type="email" class="form-control" id="correo_negocio">
+                                    <input type="email" class="form-control" id="correo_negocio" maxlength="120">
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="form-group mb-3">
                                     <label class="form-label">Logo del Negocio</label>
                                     <input type="file" class="form-control" id="logo_negocio" accept="image/*">
+                                    <img id="preview_logo_negocio" alt="Logo del negocio" hidden style="max-width:180px;max-height:120px" class="mt-2">
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Descripción / Observaciones</label>
-                                    <textarea class="form-control" id="observaciones_negocio" rows="4"></textarea>
+                                    <textarea class="form-control" id="observaciones_negocio" rows="4" maxlength="10000"></textarea>
                                 </div>
                             </div>
                         </div>
                         <div class="mt-4 text-end">
-                            <button type="submit" class="btn btn-primary">Guardar Datos</button>
+                            <button type="submit" class="btn btn-primary" disabled>Guardar Datos</button>
                         </div>
                     </form>
                 </div>
@@ -270,26 +272,26 @@ if (!extension_loaded('pdo_mysql')) {
                             <div class="col-md-4">
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Nombre de Usuario</label>
-                                    <input type="text" class="form-control" id="usuario_nombre" required>
+                                    <input type="text" class="form-control" id="usuario_nombre" minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.\-]+" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Nombre Completo</label>
-                                    <input type="text" class="form-control" id="usuario_completo" required>
+                                    <input type="text" class="form-control" id="usuario_completo" minlength="2" maxlength="150" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Correo Electrónico</label>
-                                    <input type="email" class="form-control" id="usuario_email" required>
+                                    <input type="email" class="form-control" id="usuario_email" maxlength="120" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Teléfono</label>
-                                    <input type="text" class="form-control" id="usuario_telefono">
+                                    <input type="text" class="form-control" id="usuario_telefono" maxlength="30">
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Contraseña</label>
                                     <div class="input-group">
-                                        <input type="password" class="form-control" id="usuario_contrasena" autocomplete="new-password" required>
+                                        <input type="password" class="form-control" id="usuario_contrasena" minlength="8" maxlength="72" autocomplete="new-password" required>
                                         <button class="btn btn-outline-secondary" type="button" id="toggle_contrasena" tabindex="-1">
                                             <i class="fas fa-eye" id="icono_ojo_contrasena"></i>
                                         </button>
@@ -299,10 +301,6 @@ if (!extension_loaded('pdo_mysql')) {
                                     <label class="form-label required-field">Rol</label>
                                     <select class="form-select" id="usuario_rol" required>
                                         <option value="">Seleccione un rol</option>
-                                        <option value="administrador">Administrador</option>
-                                        <option value="vendedor">Vendedor</option>
-                                        <option value="cajero">Cajero</option>
-                                        <option value="consulta">Consulta</option>
                                     </select>
                                 </div>
                                 <div class="form-group mb-3">
@@ -314,26 +312,30 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Observaciones</label>
-                                    <textarea class="form-control" id="usuario_observaciones" rows="3"></textarea>
+                                    <textarea class="form-control" id="usuario_observaciones" rows="3" maxlength="2000"></textarea>
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group mb-3 text-center">
                                     <label class="form-label">Imagen de Perfil</label>
                                     <div>
-                                        <img id="preview_imagen_usuario" src="https://ui-avatars.com/api/?name=Usuario" alt="Imagen de perfil" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:1px solid #ccc;">
+                                        <img id="preview_imagen_usuario" src="images/logo.png" alt="Imagen de perfil" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:1px solid #ccc;">
                                     </div>
-                                    <input type="file" class="form-control mt-2" id="imagen_usuario" accept="image/*">
+                                    <input type="file" class="form-control mt-2" id="imagen_usuario" accept="image/*" disabled>
+                                    <small class="text-muted">La carga de imagen de perfil aún no está disponible.</small>
                                 </div>
                             </div>
                         </div>
                         <div class="mt-4 text-end">
-                            <button type="submit" class="btn btn-primary" id="btn_guardar_usuario">Guardar Usuario</button>
+                            <button type="submit" class="btn btn-primary" id="btn_guardar_usuario" disabled>Guardar Usuario</button>
                             <button type="button" class="btn btn-secondary d-none" id="btn_cancelar_edicion_usuario">Cancelar</button>
                         </div>
                     </form>
                     <hr>
-                    <h5 class="mt-4">Usuarios Registrados</h5>
+                    <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+                        <h5 class="mb-0">Usuarios Registrados</h5>
+                        <button type="button" id="btn_actualizar_usuarios" class="btn btn-outline-secondary btn-sm">Actualizar</button>
+                    </div>
                     <div class="table-responsive">
                         <table class="table table-hover">
                             <thead>
@@ -347,29 +349,7 @@ if (!extension_loaded('pdo_mysql')) {
                                 </tr>
                             </thead>
                             <tbody>
-                                <!-- Aquí se mostrarán los usuarios registrados (prototipo) -->
-                                <tr>
-                                    <td>admin</td>
-                                    <td>Administrador General</td>
-                                    <td>admin@heldersys.com</td>
-                                    <td>Administrador</td>
-                                    <td>Activo</td>
-                                    <td>
-                                        <button class="btn btn-sm btn-outline-primary"><i class="fas fa-edit"></i></button>
-                                        <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>vendedor1</td>
-                                    <td>Juan Pérez</td>
-                                    <td>juan@heldersys.com</td>
-                                    <td>Vendedor</td>
-                                    <td>Activo</td>
-                                    <td>
-                                        <button class="btn btn-sm btn-outline-primary"><i class="fas fa-edit"></i></button>
-                                        <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
-                                    </td>
-                                </tr>
+                                <tr><td colspan="6" class="text-center text-muted">Abra esta sección para consultar los usuarios registrados.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -489,13 +469,13 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="card p-3 bg-light mb-3">
                                     <div class="mb-2">
-                                        <strong>Nombre:</strong> <span id="nota_cliente_nombre">Sin seleccionar</span>
+                                        <strong>Nombre:</strong> <span id="nombre_cliente_nota">Sin seleccionar</span>
                                     </div>
                                     <div class="mb-2">
-                                        <strong>Dirección:</strong> <span id="nota_cliente_direccion">-</span>
+                                        <strong>Dirección:</strong> <span id="direccion_cliente_nota">-</span>
                                     </div>
                                     <div class="mb-0">
-                                        <strong>Teléfono:</strong> <span id="nota_cliente_telefono">-</span>
+                                        <strong>Teléfono:</strong> <span id="telefono_cliente_nota">-</span>
                                     </div>
                                 </div>
                             </div>
@@ -512,7 +492,7 @@ if (!extension_loaded('pdo_mysql')) {
                                     </div>
                                     <div class="col-md-6 mb-3">
                                         <label class="form-label">Fecha</label>
-                                        <input type="date" class="form-control" id="fecha_nota">
+                                        <input type="date" class="form-control" id="fecha_nota" required>
                                     </div>
                                     <div class="col-md-6 mb-3">
                                         <label class="form-label">N° de Nota / Presupuesto</label>
@@ -520,14 +500,14 @@ if (!extension_loaded('pdo_mysql')) {
                                     </div>
                                     <div class="col-md-6 mb-3">
                                         <label class="form-label">Caja</label>
-                                        <select class="form-select" id="caja_nota">
-                                            <option value="1">Estación de Trabajo</option>
-                                            <option value="2">Administrativa</option>
+                                        <select class="form-select" id="caja_nota" disabled>
+                                            <option value="">Cargando cajas...</option>
                                         </select>
+                                        <small class="text-danger" id="error_cajas_nota" hidden>No se pudieron cargar las cajas. <button type="button" class="btn btn-link btn-sm p-0" id="reintentar_cajas_nota">Reintentar</button></small>
                                     </div>
                                     <div class="col-md-6 mb-3">
                                         <label class="form-label">Usuario/Vendedor</label>
-                                        <input type="text" class="form-control" id="usuario_nota" readonly>
+                                        <input type="text" class="form-control" id="usuario_nota" placeholder="Usuario de la sesión" readonly>
                                     </div>
                                     <div class="col-md-6 mb-3">
                                         <label class="form-label">Tipo de Pago</label>
@@ -558,11 +538,11 @@ if (!extension_loaded('pdo_mysql')) {
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">Cantidad</label>
-                                        <input type="number" class="form-control" id="cantidad_nota" min="1" value="1">
+                                        <input type="number" class="form-control" id="cantidad_nota" min="1" max="10000000" value="1">
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">Precio Unit. (USD)</label>
-                                        <input type="number" class="form-control" id="precio_unitario_nota" min="0" step="0.01">
+                                        <input type="number" class="form-control" id="precio_unitario_nota" min="0" max="100000000" step="0.0001">
                                         <small class="text-muted currency-hint" id="hint_precio_unitario_nota">Bs. 0.00 | COP 0</small>
                                     </div>
                                     <div class="col-md-2">
@@ -584,7 +564,7 @@ if (!extension_loaded('pdo_mysql')) {
                                         <th>Cantidad</th>
                                         <th>Precio Unit. (USD)</th>
                                         <th>IVA (%)</th>
-                                        <th>Subtotal</th>
+                                        <th>Total</th>
                                         <th>Acciones</th>
                                     </tr>
                                 </thead>
@@ -597,7 +577,7 @@ if (!extension_loaded('pdo_mysql')) {
                             <div class="col-md-6">
                                 <div class="form-group mb-3">
                                     <label class="form-label">Observaciones</label>
-                                    <textarea class="form-control" id="observaciones_nota" rows="3"></textarea>
+                                    <textarea class="form-control" id="observaciones_nota" rows="3" maxlength="2000"></textarea>
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -618,10 +598,29 @@ if (!extension_loaded('pdo_mysql')) {
                             </div>
                         </div>
                         <div class="mt-4 text-end">
-                            <button type="button" class="btn btn-secondary me-2">Guardar Como Borrador</button>
+                            <button type="button" class="btn btn-secondary me-2" title="La opción de borrador aún no está disponible" disabled>Guardar Como Borrador</button>
+                            <button type="button" class="btn btn-outline-primary me-2 d-none" id="reimprimir_ultima_nota">Reimprimir último documento</button>
                             <button type="submit" class="btn btn-primary">Generar Nota / Presupuesto</button>
                         </div>
                     </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="vista_previa_nota_modal" tabindex="-1" aria-labelledby="titulo_vista_previa_nota" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="titulo_vista_previa_nota">Vista previa del documento</h5>
+                    </div>
+                    <div class="modal-body">
+                        <p id="estado_vista_previa_nota" class="text-muted">El documento se guardará al pulsar Imprimir.</p>
+                        <iframe id="vista_previa_nota" title="Vista previa del documento" class="w-100 border" style="height: 65vh"></iframe>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="cerrar_vista_previa_nota" data-bs-dismiss="modal">Cerrar</button>
+                        <button type="button" class="btn btn-primary" id="imprimir_nota">Imprimir</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -630,7 +629,7 @@ if (!extension_loaded('pdo_mysql')) {
         <div id="factura_compra-page" class="page">
         <div class="content-card">
             <h4>Registrar Factura de Compra</h4>
-            <form id="form_factura_compra">
+            <form id="form_factura_compra" novalidate>
             <!-- Datos del Proveedor -->
             <div class="row mb-3">
                 <div class="col-md-4">
@@ -638,7 +637,7 @@ if (!extension_loaded('pdo_mysql')) {
                 <div class="input-group">
                     <input type="text" class="form-control" id="rif_proveedor" required>
                     <button type="button" class="btn btn-outline-secondary" id="buscar_proveedor">Buscar</button>
-                    <button type="button" class="btn btn-outline-primary" id="btn_nuevo_proveedor_fc" data-bs-toggle="modal" data-bs-target="#proveedorModal" title="Agregar proveedor"><i class="fas fa-plus"></i></button>
+                    <button type="button" class="btn btn-outline-primary" id="btn_nuevo_proveedor_fc" data-bs-toggle="modal" data-bs-target="#clientModal" title="Registrar cliente o negocio"><i class="fas fa-plus"></i></button>
                 </div>
                 </div>
                 <div class="col-md-8" id="datos_proveedor">
@@ -649,7 +648,7 @@ if (!extension_loaded('pdo_mysql')) {
             <div class="row mb-3">
                 <div class="col-md-4">
                 <label class="form-label">N° Factura de Compra</label>
-                <input type="text" class="form-control" id="numero_factura_compra" required>
+                <input type="text" class="form-control" id="numero_factura_compra" maxlength="30" required>
                 </div>
                 <div class="col-md-4">
                 <label class="form-label">Fecha de Factura</label>
@@ -676,19 +675,21 @@ if (!extension_loaded('pdo_mysql')) {
                     </div>
                     <div class="col-md-2">
                     <label class="form-label">Código</label>
-                    <input type="text" class="form-control" id="fc_codigo_producto" readonly>
+                    <input type="text" class="form-control" id="fc_codigo_producto" placeholder="Al guardar" readonly>
                     </div>
                     <div class="col-md-3">
                     <label class="form-label">Nombre Producto</label>
-                    <input type="text" class="form-control" id="fc_nombre_producto" required>
+                    <input type="text" class="form-control" id="fc_nombre_producto" list="datalist_fc_productos" maxlength="170" placeholder="Nombre, código o barras" required>
+                    <datalist id="datalist_fc_productos"></datalist>
+                    <small class="text-muted">Seleccione un resultado existente o escriba el nombre de un producto nuevo.</small>
                     </div>
                     <div class="col-md-1">
                     <label class="form-label">Cantidad</label>
-                    <input type="number" class="form-control" id="fc_cantidad_producto" min="1" required>
+                    <input type="number" class="form-control" id="fc_cantidad_producto" min="0.001" max="10000000" step="0.001" required>
                     </div>
                     <div class="col-md-2">
                     <label class="form-label">Precio Compra</label>
-                    <input type="number" class="form-control" id="fc_precio_compra_producto" min="0" step="0.01" required>
+                    <input type="number" class="form-control" id="fc_precio_compra_producto" min="0" max="100000000" step="0.0001" required>
                     <small class="text-muted currency-hint" id="hint_fc_precio_compra_producto">Bs. 0.00 | COP 0</small>
                     </div>
                     <div class="col-md-2">
@@ -706,22 +707,22 @@ if (!extension_loaded('pdo_mysql')) {
                 <div class="row g-2 mt-2">
                     <div class="col-md-2">
                     <label class="form-label">Precio Detal</label>
-                    <input type="number" class="form-control" id="fc_precio_detal_producto" min="0" step="0.01" required>
+                    <input type="number" class="form-control" id="fc_precio_detal_producto" min="0" max="100000000" step="0.0001" required>
                     <small class="text-muted currency-hint" id="hint_fc_precio_detal_producto">Bs. 0.00 | COP 0</small>
                     </div>
                     <div class="col-md-2">
                     <label class="form-label">Precio Mayor</label>
-                    <input type="number" class="form-control" id="fc_precio_mayor_producto" min="0" step="0.01">
+                    <input type="number" class="form-control" id="fc_precio_mayor_producto" min="0" max="100000000" step="0.0001">
                     <small class="text-muted currency-hint" id="hint_fc_precio_mayor_producto">Bs. 0.00 | COP 0</small>
                     </div>
                     <div class="col-md-2">
                     <label class="form-label">Precio Mayor-Mayor</label>
-                    <input type="number" class="form-control" id="fc_precio_mmayor_producto" min="0" step="0.01">
+                    <input type="number" class="form-control" id="fc_precio_mmayor_producto" min="0" max="100000000" step="0.0001">
                     <small class="text-muted currency-hint" id="hint_fc_precio_mmayor_producto">Bs. 0.00 | COP 0</small>
                     </div>
                     <div class="col-md-2">
-                    <label class="form-label">Código de Barras (opcional)</label>
-                    <input type="text" class="form-control" id="fc_codigo_barras_producto" placeholder="Ej: 7751234567890">
+                    <label class="form-label">Código de Barras</label>
+                    <input type="text" class="form-control" id="fc_codigo_barras_producto" maxlength="50" placeholder="Ej: 7751234567890">
                     </div>
                     <div class="col-md-2">
                     <label class="form-label">Impuesto Venta</label>
@@ -729,6 +730,11 @@ if (!extension_loaded('pdo_mysql')) {
                     </div>
                     <div class="col-md-2 d-flex align-items-end">
                     <button type="button" class="btn btn-success w-100" id="agregar_producto_factura_compra">Agregar Producto</button>
+                    </div>
+                    <div class="mt-3">
+                        <label class="form-label" for="fc_imagen_producto">Imagen del producto (opcional)</label>
+                        <input type="file" class="form-control" id="fc_imagen_producto" accept="image/jpeg,image/png,image/webp,image/gif">
+                        <small class="text-muted">JPEG, PNG, GIF o WebP; máximo 5 MB. En un producto existente reemplaza la imagen anterior.</small>
                     </div>
                 </div>
                 </div>
@@ -740,6 +746,7 @@ if (!extension_loaded('pdo_mysql')) {
                     <tr>
                     <th>Código</th>
                     <th>Nombre</th>
+                    <th>Imagen</th>
                     <th>Cantidad</th>
                     <th>Precio Compra</th>
                     <th>Impuesto Compra</th>
@@ -758,7 +765,7 @@ if (!extension_loaded('pdo_mysql')) {
             </div>
             <!-- Resumen y guardar -->
             <div class="d-flex justify-content-end">
-                <button type="submit" class="btn btn-primary">Guardar Factura de Compra</button>
+                <button type="submit" class="btn btn-primary" id="guardar_factura_compra">Guardar Factura de Compra</button>
             </div>
             </form>
         </div>
@@ -807,6 +814,7 @@ if (!extension_loaded('pdo_mysql')) {
                             <select class="form-select" id="filtro_departamento_inventario">
                                 <option value="">Todos los departamentos</option>
                             </select>
+                            <small class="text-danger" id="error_departamentos_inventario" hidden>No se pudieron cargar los departamentos. <button type="button" class="btn btn-link btn-sm p-0" onclick="Tablas.cargarDepartamentos()">Reintentar</button></small>
                         </div>
                         <div class="col-md-3">
                             <select class="form-select" id="filtro_tipo_inventario">
@@ -859,8 +867,10 @@ if (!extension_loaded('pdo_mysql')) {
                                             <option value="D">D - Deportivo</option>
                                             <option value="J">J - Juguetería</option>
                                             <option value="E">E - Electrónica</option>
-                                            <option value="H">H - Hogar</option>
-                                            <option value="V">V - Varios</option>
+                                            <option value="M">M - Maquillaje</option>
+                                            <option value="R">R - Ropa</option>
+                                            <option value="C">C - Confitería</option>
+                                            <option value="O">O - Otros</option>
                                         </select>
                                         <input type="text" class="form-control" id="codigo_producto" placeholder="###" readonly>
                                     </div>
@@ -868,7 +878,7 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="form-group mb-3">
                                     <label for="nombre_producto" class="form-label required-field">Nombre del Producto</label>
-                                    <input type="text" class="form-control" id="nombre_producto" required>
+                                    <input type="text" class="form-control" id="nombre_producto" minlength="2" maxlength="150" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label for="descripcion_producto" class="form-label">Descripción</label>
@@ -878,23 +888,23 @@ if (!extension_loaded('pdo_mysql')) {
                                     <div class="col-md-6">
                                         <div class="form-group mb-3">
                                             <label for="costo_producto" class="form-label required-field">Costo ($)</label>
-                                            <input type="number" class="form-control" id="costo_producto" step="0.01" min="0" required>
+                                            <input type="number" class="form-control" id="costo_producto" step="0.0001" min="0" required>
                                         </div>
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group mb-3">
                                             <label for="precio_detal_producto" class="form-label required-field">Precio Detal (USD)</label>
-                                            <input type="number" class="form-control" id="precio_detal_producto" step="0.01" min="0" required>
+                                            <input type="number" class="form-control" id="precio_detal_producto" step="0.0001" min="0" required>
                                             <small class="text-muted currency-hint" id="hint_precio_detal_producto">Bs. 0.00 | COP 0</small>
                                         </div>
                                         <div class="form-group mb-3">
                                             <label for="precio_mayor_producto" class="form-label">Precio Mayor (USD)</label>
-                                            <input type="number" class="form-control" id="precio_mayor_producto" step="0.01" min="0">
+                                            <input type="number" class="form-control" id="precio_mayor_producto" step="0.0001" min="0">
                                             <small class="text-muted currency-hint" id="hint_precio_mayor_producto">Bs. 0.00 | COP 0</small>
                                         </div>
                                         <div class="form-group mb-3">
                                             <label for="precio_mayor_mayor_producto" class="form-label">Precio Mayor-Mayor (USD)</label>
-                                            <input type="number" class="form-control" id="precio_mayor_mayor_producto" step="0.01" min="0">
+                                            <input type="number" class="form-control" id="precio_mayor_mayor_producto" step="0.0001" min="0">
                                             <small class="text-muted currency-hint" id="hint_precio_mayor_mayor_producto">Bs. 0.00 | COP 0</small>
                                         </div>
                                     </div>
@@ -903,7 +913,7 @@ if (!extension_loaded('pdo_mysql')) {
                             <div class="col-md-6">
                                 <div class="form-group mb-3">
                                     <label for="stock_inicial" class="form-label required-field">Stock Inicial</label>
-                                    <input type="number" class="form-control" id="stock_inicial" min="0" required>
+                                    <input type="number" class="form-control" id="stock_inicial" min="0" step="0.001" required>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label for="proveedor_producto" class="form-label">Proveedor</label>
@@ -913,14 +923,15 @@ if (!extension_loaded('pdo_mysql')) {
                                 <div class="form-group mb-3">
                                     <label for="imagen_producto" class="form-label">Imagen del Producto</label>
                                     <div class="input-group">
-                                        <input type="file" class="form-control" id="imagen_producto" accept="image/*">
-                                        <button type="button" class="btn btn-outline-secondary" id="btn_camera_reg" title="Tomar foto (futuro)"><i class="fas fa-camera"></i></button>
+                                        <input type="file" class="form-control" id="imagen_producto" accept="image/jpeg,image/png,image/webp,image/gif">
+                                        <button type="button" class="btn btn-outline-secondary" id="btn_camera_reg" title="Tomar foto (futuro)" disabled><i class="fas fa-camera"></i></button>
                                     </div>
+                                    <small class="text-muted">JPEG, PNG, GIF o WebP; máximo 5 MB.</small>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label for="codigo_barras" class="form-label">Código de Barras (opcional)</label>
                                     <div class="input-group">
-                                        <input type="text" class="form-control" id="codigo_barras" placeholder="Escanea o escribe el código">
+                                        <input type="text" class="form-control" id="codigo_barras" maxlength="50" placeholder="Escanea o escribe el código">
                                         <button type="button" class="btn btn-outline-secondary" id="btn_scan_barcode_reg" title="Escanear código de barras (futuro)"><i class="fas fa-barcode"></i></button>
                                     </div>
                                 </div>
@@ -1012,7 +1023,7 @@ if (!extension_loaded('pdo_mysql')) {
                             <div class="row">
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">Fecha</label>
-                                    <input type="date" class="form-control" value="2025-07-13">
+                                    <input type="date" class="form-control" id="fecha_factura_venta">
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">Cargar Documento</label>
@@ -1024,9 +1035,8 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">Caja</label>
-                                    <select class="form-select">
-                                        <option value="1">Estación de Trabajo</option>
-                                        <option value="2">Administrativa</option>
+                                    <select class="form-select" id="caja_factura_venta" disabled>
+                                        <option value="">Cargando cajas...</option>
                                     </select>
                                 </div>
                                 <div class="form-group mb-3">
@@ -1041,6 +1051,14 @@ if (!extension_loaded('pdo_mysql')) {
                                             <label class="form-check-label" for="pago_credito_factura">Crédito</label>
                                         </div>
                                     </div>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label" for="control_factura_venta">N° de control</label>
+                                    <input type="text" class="form-control" id="control_factura_venta" maxlength="30">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label" for="vencimiento_factura_venta">Vencimiento del crédito</label>
+                                    <input type="date" class="form-control" id="vencimiento_factura_venta">
                                 </div>
                             </div>
                         </div>
@@ -1093,11 +1111,29 @@ if (!extension_loaded('pdo_mysql')) {
                             <tbody id="tbody_productos_factura_venta">
                                 <!-- Productos agregados se mostrarán aquí -->
                             </tbody>
+                            <tfoot aria-live="polite">
+                                <tr>
+                                    <th colspan="4" class="text-end">Subtotal</th>
+                                    <td id="subtotal_factura_venta">USD 0,00</td>
+                                    <td></td>
+                                </tr>
+                                <tr>
+                                    <th colspan="4" class="text-end">IVA</th>
+                                    <td id="iva_total_factura_venta">USD 0,00</td>
+                                    <td></td>
+                                </tr>
+                                <tr>
+                                    <th colspan="4" class="text-end">Total</th>
+                                    <td id="total_factura_venta" class="fw-bold">USD 0,00</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>                  
                     <div class="mt-4 text-end">
                         <button type="button" class="btn btn-secondary me-2">Guardar Como Borrador</button>
-                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#paymentModal">Procesar Pago</button>
+                        <button type="button" class="btn btn-primary" id="procesar_pago_factura" data-bs-toggle="modal" data-bs-target="#paymentModal">Procesar Pago</button>
+                        <button type="button" class="btn btn-primary d-none" id="emitir_factura_credito">Emitir factura a crédito</button>
                     </div>
                 </div>
             </div>
@@ -1113,18 +1149,18 @@ if (!extension_loaded('pdo_mysql')) {
                     <div class="row mb-4">
                         <div class="col-md-6">
                             <div class="form-group mb-3">
-                                <label class="form-label required-field">Tipo de Constancia</label>
+                                <label class="form-label required-field" for="tipo_constancia_comunal">Tipo de Constancia</label>
                                 <select class="form-select" id="tipo_constancia_comunal">
                                     <option value="">Seleccione el tipo de constancia</option>
                                     <option value="residencia">Constancia de Residencia</option>
-                                    <option value="solteria">Constancia de Soltería</option>
-                                    <option value="concubinato">Constancia de Concubinato</option>
-                                    <option value="aval">Carta Aval</option>
+                                    <option value="solteria">Carta de Soltería</option>
+                                    <option value="concubinato">Carta de Concubinato</option>
+                                    <option value="aval">Carta Aval de Bienhechurías / Terreno</option>
                                     <option value="abierta">Constancia Abierta</option>
                                 </select>
                             </div>
                             <div class="form-group mb-3">
-                                <label class="form-label required-field">Nombre del Consejo Comunal</label>
+                                <label class="form-label required-field" for="nombre_consejo_datalist">Nombre del Consejo Comunal</label>
                                 <input type="text" class="form-control" id="nombre_consejo_datalist" list="datalist_consejos_comunales" placeholder="Nombre o RIF del consejo comunal" required>
                                 <datalist id="datalist_consejos_comunales"></datalist>
                             </div>
@@ -1151,6 +1187,7 @@ if (!extension_loaded('pdo_mysql')) {
                             <div id="datos_constancia_comunal" class="mt-4">
                                 <!-- Los campos dinámicos de la constancia se cargarán aquí -->
                             </div>
+                            <p class="form-text">Los modelos de residencia, soltería, concubinato y aval requieren confirmar la mayoría de edad. Los logos, ubicación y voceros se toman de la configuración del consejo comunal.</p>
                         </div>
                         <div class="col-md-6">
                             <div class="card p-3 mb-3 bg-light">
@@ -1166,6 +1203,9 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="mb-0">
                                     <strong>Estado Civil:</strong> <span id="estado_civil_cliente_comunal">-</span>
+                                </div>
+                                <div class="mb-0">
+                                    <strong>Género para redacción:</strong> <span id="genero_cliente_comunal">Sin especificar</span>
                                 </div>
                             </div>
                             <div class="card p-3 bg-light">
@@ -1183,15 +1223,65 @@ if (!extension_loaded('pdo_mysql')) {
                                     <strong>Firmantes:</strong> <span id="firmantes_consejo_comunal">-</span>
                                 </div>
                             </div>
-                            <div class="text-center mt-4">
-                                <img src="images/heldersqr.png" alt="QR Code" style="width: 120px; height: 120px;">
-                                <p class="mt-2 text-muted">Código QR de validación</p>
-                            </div>
                         </div>
                     </div>
                     <div class="mt-4 text-end">
                         <button type="button" class="btn btn-secondary me-2" id="vista_previa_constancia_comunal">Vista Previa</button>
                         <button type="button" class="btn btn-primary" id="generar_constancia_comunal">Generar Constancia</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="consulta_constancias-page" class="page">
+            <div class="content-card">
+                <div class="card-header"><h4 class="mb-0">Consulta de Cartas Generadas</h4></div>
+                <div class="card-body">
+                    <form id="form_consulta_constancias" class="row g-3 mb-4">
+                        <div class="col-md-3">
+                            <label for="filtro_categoria_constancias" class="form-label">Categoría</label>
+                            <select id="filtro_categoria_constancias" name="categoria" class="form-select">
+                                <option value="">Todas</option><option value="comunal">Consejo Comunal</option>
+                                <option value="comercial">Comerciales</option><option value="personal">Personales</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="filtro_tipo_constancias" class="form-label">Tipo de carta</label>
+                            <select id="filtro_tipo_constancias" name="tipo_codigo" class="form-select"><option value="">Todos</option></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="filtro_texto_constancias" class="form-label">Referencia, cliente, cédula o emisor</label>
+                            <input id="filtro_texto_constancias" name="texto" class="form-control" maxlength="150">
+                        </div>
+                        <div class="col-md-2">
+                            <label for="filtro_estado_constancias" class="form-label">Estado</label>
+                            <select id="filtro_estado_constancias" name="estado" class="form-select">
+                                <option value="">Todos</option><option value="emitida">Emitida</option><option value="anulada">Anulada</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="filtro_desde_constancias" class="form-label">Emisión desde</label>
+                            <input type="date" id="filtro_desde_constancias" name="desde" class="form-control">
+                        </div>
+                        <div class="col-md-3">
+                            <label for="filtro_hasta_constancias" class="form-label">Emisión hasta</label>
+                            <input type="date" id="filtro_hasta_constancias" name="hasta" class="form-control">
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end gap-2">
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Consultar</button>
+                            <button type="reset" class="btn btn-outline-secondary">Limpiar filtros</button>
+                        </div>
+                    </form>
+                    <p class="text-muted">Editar abre el formulario correspondiente y conserva la referencia y fecha de emisión. Reimprimir no genera otra carta.</p>
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover">
+                            <thead><tr><th>Referencia</th><th>Categoría</th><th>Tipo</th><th>Cliente</th><th>Emisor</th><th>Fecha</th><th>Usuario</th><th>Estado</th><th>Acciones</th></tr></thead>
+                            <tbody id="tbody_constancias"><tr><td colspan="9" class="text-center text-muted">Seleccione los filtros y consulte.</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span id="constancias_resumen" class="text-muted"></span>
+                        <nav aria-label="Paginación de cartas"><ul id="paginacion_constancias" class="pagination mb-0"></ul></nav>
                     </div>
                 </div>
             </div>
@@ -1210,45 +1300,39 @@ if (!extension_loaded('pdo_mysql')) {
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Código del Servicio</label>
                                     <input type="text" class="form-control" id="codigo_servicio" readonly placeholder="Se genera automáticamente">
-                                    <small class="text-muted">Ejemplo: SDT001</small>
+                                    <small class="text-muted">Ejemplo: SP001</small>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Departamento</label>
                                     <select class="form-select" id="departamento_servicio" required>
                                         <option value="">Seleccione</option>
-                                        <option value="P">Papelería (P)</option>
-                                        <option value="D">Deportivo (D)</option>
-                                        <option value="J">Juguetería (J)</option>
-                                        <option value="E">Electrónica (E)</option>
-                                        <option value="H">Hogar (H)</option>
-                                        <option value="V">Varios (V)</option>
-                                        <option value="T">Técnico (T)</option>
                                     </select>
+                                    <small class="text-danger" id="error_departamentos_servicio" hidden>No se pudieron cargar los departamentos. <button type="button" class="btn btn-link btn-sm p-0" onclick="Tablas.cargarDepartamentos()">Reintentar</button></small>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Nombre del Servicio</label>
-                                    <input type="text" class="form-control" id="nombre_servicio" required>
+                                    <input type="text" class="form-control" id="nombre_servicio" minlength="2" maxlength="150" required>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="form-group mb-3">
                                     <label class="form-label required-field">Precio Detal (USD)</label>
-                                    <input type="number" class="form-control" id="precio_detal_servicio" min="0" step="0.01" required>
+                                    <input type="number" class="form-control" id="precio_detal_servicio" min="0" max="9999999999.9999" step="0.0001" required>
                                     <small class="text-muted currency-hint" id="hint_precio_detal_servicio">Bs. 0.00 | COP 0</small>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Precio Mayor (USD)</label>
-                                    <input type="number" class="form-control" id="precio_mayor_servicio" min="0" step="0.01">
+                                    <input type="number" class="form-control" id="precio_mayor_servicio" min="0" max="9999999999.9999" step="0.0001">
                                     <small class="text-muted currency-hint" id="hint_precio_mayor_servicio">Bs. 0.00 | COP 0</small>
                                 </div>
                                 <div class="form-group mb-3">
                                     <label class="form-label">Precio Mayor-Mayor (USD)</label>
-                                    <input type="number" class="form-control" id="precio_mayor_mayor_servicio" min="0" step="0.01">
+                                    <input type="number" class="form-control" id="precio_mayor_mayor_servicio" min="0" max="9999999999.9999" step="0.0001">
                                     <small class="text-muted currency-hint" id="hint_precio_mayor_mayor_servicio">Bs. 0.00 | COP 0</small>
                                 </div>
                                 <div class="form-group mb-3">
-                                    <label class="form-label">Observaciones</label>
-                                    <textarea class="form-control" id="observaciones_servicio" rows="2"></textarea>
+                                    <label class="form-label">Descripción u observaciones</label>
+                                    <textarea class="form-control" id="observaciones_servicio" rows="2" maxlength="2000"></textarea>
                                 </div>
                             </div>
                         </div>
@@ -1275,8 +1359,9 @@ if (!extension_loaded('pdo_mysql')) {
                         <div class="col-md-6">
                             <label class="form-label">Proveedor</label>
                             <div class="input-group">
-                                <input type="text" class="form-control" id="buscar_proveedor_pedido" list="datalist_proveedores" placeholder="Nombre o RIF del proveedor" required>
-                                <button class="btn btn-outline-primary" type="button" id="btn_nuevo_proveedor_pedido" data-bs-toggle="modal" data-bs-target="#proveedorModal" title="Registrar nuevo proveedor"><i class="fas fa-plus"></i></button>
+                                <input type="text" class="form-control" id="buscar_proveedor_pedido" list="datalist_proveedores_pedido" placeholder="Nombre o RIF del proveedor" required>
+                                <datalist id="datalist_proveedores_pedido"></datalist>
+                                <button class="btn btn-outline-primary" type="button" id="btn_nuevo_proveedor_pedido" data-bs-toggle="modal" data-bs-target="#clientModal" title="Registrar cliente o negocio"><i class="fas fa-plus"></i></button>
                             </div>
                             <div id="datos_proveedor_pedido" class="mt-2">
                                 <!-- Datos del proveedor seleccionada se muestran aquí -->
@@ -1291,21 +1376,31 @@ if (!extension_loaded('pdo_mysql')) {
                         <div class="card-header">Agregar Producto al Pedido</div>
                         <div class="card-body">
                             <div class="row g-2">
-                                <div class="col-md-4">
+                                <div class="col-md-3">
                                     <label class="form-label">Producto</label>
-                                    <input type="text" class="form-control" id="producto_pedido" list="datalist_productos_pedido" placeholder="Nombre, código o código de barras">
+                                    <input type="text" class="form-control" id="producto_pedido" list="datalist_productos_pedido" placeholder="Nombre, código o código de barras" maxlength="150">
                                     <datalist id="datalist_productos_pedido"></datalist>
                                 </div>
                                 <div class="col-md-2">
                                     <label class="form-label">Cantidad</label>
-                                    <input type="number" class="form-control" id="cantidad_pedido" min="1" value="1">
+                                    <input type="number" class="form-control" id="cantidad_pedido" min="0.001" max="10000000" step="0.001" value="1">
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-2">
+                                    <label class="form-label" for="presentacion_pedido">Presentación</label>
+                                    <select class="form-select" id="presentacion_pedido">
+                                        <option value="unidad">Unidad</option>
+                                        <option value="caja">Caja</option>
+                                        <option value="paquete">Paquete</option>
+                                        <option value="otro">Otro</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
                                     <label class="form-label">Observaciones</label>
-                                    <input type="text" class="form-control" id="observaciones_pedido">
+                                    <input type="text" class="form-control" id="observaciones_pedido" maxlength="255">
                                 </div>
                                 <div class="col-md-2 d-flex align-items-end">
                                     <button type="button" class="btn btn-success w-100" id="agregar_producto_pedido">Agregar</button>
+                                    <button type="button" class="btn btn-outline-secondary ms-1 d-none" id="cancelar_edicion_pedido">Cancelar</button>
                                 </div>
                             </div>
                         </div>
@@ -1316,6 +1411,7 @@ if (!extension_loaded('pdo_mysql')) {
                                 <tr>
                                     <th>Producto</th>
                                     <th>Cantidad</th>
+                                    <th>Presentación</th>
                                     <th>Observaciones</th>
                                     <th>Acciones</th>
                                 </tr>
@@ -1325,8 +1421,9 @@ if (!extension_loaded('pdo_mysql')) {
                             </tbody>
                         </table>
                     </div>
-                    <div class="d-flex justify-content-end">
-                        <button type="button" class="btn btn-primary" id="generar_pdf_pedido">Generar PDF y Enviar</button>
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-primary d-none" id="descargar_ultimo_pedido">Descargar último pedido</button>
+                        <button type="submit" class="btn btn-primary" id="generar_pdf_pedido">Guardar y descargar PDF</button>
                     </div>
                 </form>
             </div>
@@ -1375,13 +1472,20 @@ if (!extension_loaded('pdo_mysql')) {
                                     <th>Fecha</th>
                                     <th>Hora</th>
                                     <th>Monto</th>
+                                    <th>Pago</th>
                                     <th>Acciones</th>
                                 </tr>
                             </thead>
                             <tbody id="tbody_documentos_ventas">
-                                <!-- Documentos dinámicos -->
+                                <tr><td colspan="9" class="text-center text-muted py-4">Consulta los documentos para ver resultados.</td></tr>
                             </tbody>
                         </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small id="documentos_ventas_resumen" class="text-muted"></small>
+                        <nav aria-label="Paginación de documentos de venta">
+                            <ul id="paginacion_documentos_ventas" class="pagination pagination-sm mb-0"></ul>
+                        </nav>
                     </div>
                 </div>
             </div>
@@ -1392,26 +1496,34 @@ if (!extension_loaded('pdo_mysql')) {
             <div class="content-card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h4 class="mb-0">Cuentas por Cobrar</h4>
-                    <button class="btn btn-outline-primary" id="btn_cargar_factura_pendiente"><i class="fas fa-plus"></i> Cargar Factura Pendiente</button>
+                    <button type="button" class="btn btn-outline-primary" id="btn_actualizar_cobros"><i class="fas fa-sync"></i> Actualizar</button>
                 </div>
                 <div class="card-body">
+                    <div class="alert alert-info">Las facturas a crédito se incorporan automáticamente. Abra el detalle para registrar abonos en USD; el estado pasa a pagada al cancelar el saldo.</div>
                     <!-- Filtros -->
                     <form class="row g-3 mb-3" id="filtro_cobros_form">
-                        <div class="col-md-3">
-                            <label class="form-label">Desde</label>
+                        <div class="col-md-2">
+                            <label class="form-label" for="filtro_cobro_desde">Emisión desde</label>
                             <input type="date" class="form-control" id="filtro_cobro_desde">
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Hasta</label>
+                        <div class="col-md-2">
+                            <label class="form-label" for="filtro_cobro_hasta">Emisión hasta</label>
                             <input type="date" class="form-control" id="filtro_cobro_hasta">
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Estatus</label>
+                        <div class="col-md-2">
+                            <label class="form-label" for="filtro_cobro_estatus">Estado de cobro</label>
                             <select class="form-select" id="filtro_cobro_estatus">
                                 <option value="">Todos</option>
                                 <option value="pendiente">Pendiente</option>
+                                <option value="parcial">Pago parcial</option>
                                 <option value="pagada">Pagada</option>
+                                <option value="vencida">Vencida</option>
+                                <option value="incobrable">Incobrable</option>
                             </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="filtro_cobro_busqueda">Factura o cliente</label>
+                            <input type="search" class="form-control" id="filtro_cobro_busqueda" maxlength="100">
                         </div>
                         <div class="col-md-3 d-flex align-items-end">
                             <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search me-1"></i> Filtrar</button>
@@ -1427,7 +1539,9 @@ if (!extension_loaded('pdo_mysql')) {
                                     <th>Cliente</th>
                                     <th>Usuario</th>
                                     <th>Fecha</th>
-                                    <th>Monto</th>
+                                    <th>Vencimiento</th>
+                                    <th>Total USD</th>
+                                    <th>Saldo USD</th>
                                     <th>Estatus</th>
                                     <th>Seguimiento</th>
                                     <th>Acciones</th>
@@ -1438,6 +1552,10 @@ if (!extension_loaded('pdo_mysql')) {
                             </tbody>
                         </table>
                     </div>
+                    <div id="cobros_resumen" class="text-muted small" aria-live="polite"></div>
+                    <nav aria-label="Paginación de cuentas por cobrar">
+                        <ul class="pagination justify-content-end" id="paginacion_cobros"></ul>
+                    </nav>
                 </div>
             </div>
         </div>
@@ -1929,6 +2047,9 @@ if (!extension_loaded('pdo_mysql')) {
                                 <div class="mb-0">
                                     <strong>Estado Civil:</strong> <span id="estado_civil_cliente_comercial">-</span>
                                 </div>
+                                <div class="mb-0">
+                                    <strong>Género para redacción:</strong> <span id="genero_cliente_comercial">Sin especificar</span>
+                                </div>
                             </div>
                             <div class="card p-3 bg-light">
                                 <h5>Datos de la Empresa</h5>
@@ -1944,10 +2065,6 @@ if (!extension_loaded('pdo_mysql')) {
                                 <div class="mb-0">
                                     <strong>Firmantes:</strong> <span id="firmantes_empresa_comercial">-</span>
                                 </div>
-                            </div>
-                            <div class="text-center mt-4">
-                                <img src="/images/heldersqr.png" alt="QR Code" style="width: 120px; height: 120px;">
-                                <p class="mt-2 text-muted">Código QR de validación</p>
                             </div>
                         </div>
                     </div>
@@ -2014,7 +2131,9 @@ if (!extension_loaded('pdo_mysql')) {
                                     </button>
                                 </div>
                             </div>
-
+                            <div id="datos_constancia_personal" class="mt-4">
+                                <!-- Los campos dinámicos de la constancia personal se cargarán aquí -->
+                            </div>
                         </div>
                         
                         <div class="row mb-4">
@@ -2033,6 +2152,9 @@ if (!extension_loaded('pdo_mysql')) {
                                     <div class="mb-0">
                                         <strong>Estado Civil:</strong> <span id="estado_civil_cliente_personal_emisor">-</span>
                                     </div>
+                                    <div class="mb-0">
+                                        <strong>Género para redacción:</strong> <span id="genero_cliente_personal_emisor">Sin especificar</span>
+                                    </div>
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -2049,6 +2171,9 @@ if (!extension_loaded('pdo_mysql')) {
                                     </div>
                                     <div class="mb-0">
                                         <strong>Estado Civil:</strong> <span id="estado_civil_cliente_personal_receptor">-</span>
+                                    </div>
+                                    <div class="mb-0">
+                                        <strong>Género para redacción:</strong> <span id="genero_cliente_personal_receptor">Sin especificar</span>
                                     </div>
                                 </div>
                             </div>
@@ -2099,10 +2224,26 @@ if (!extension_loaded('pdo_mysql')) {
             <div class="content-card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h4 class="mb-0">Consultas y Reportes</h4>
+                    <div><button type="button" id="exportar_reporte_csv" class="btn btn-outline-success" disabled>Exportar CSV</button>
+                        <button type="button" id="exportar_reporte_pdf" class="btn btn-outline-danger" disabled>Imprimir / PDF</button></div>
                 </div>
                 <div class="card-body">
                     <!-- Filtros -->
                     <form id="form_filtros_reportes" class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label">Reporte</label>
+                            <select id="reporte_tipo" class="form-select">
+                                <option value="documentos">Documentos de ventas y cartas</option>
+                                <option value="ventas">Ventas facturadas</option>
+                                <option value="cobros">Cobros recibidos</option>
+                                <option value="cxc">Cuentas por cobrar</option>
+                                <option value="inventario">Inventario actual</option>
+                                <option value="compras">Compras a proveedores</option>
+                                <option value="financiero">Resumen financiero por cuenta</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4"><label class="form-label">Cliente, proveedor, artículo o número</label>
+                            <input id="reporte_buscar" class="form-control" maxlength="150"></div>
                         <div class="col-md-3">
                             <label class="form-label">Desde</label>
                             <input type="date" class="form-control" id="filtro_fecha_desde">
@@ -2119,80 +2260,52 @@ if (!extension_loaded('pdo_mysql')) {
                                 <option value="nota_entrega">Nota de Entrega</option>
                                 <option value="presupuesto">Presupuesto</option>
                                 <option value="constancia">Constancia</option>
-                                <option value="otros">Otros</option>
                             </select>
                         </div>
                         <div class="col-md-3 d-flex align-items-end">
                             <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search me-1"></i> Consultar</button>
                         </div>
                     </form>
+                    <div id="reportes_error" class="alert alert-danger" hidden></div>
+                    <div id="reportes_resumen" class="alert alert-info" hidden></div>
+                    <small class="text-muted d-block mb-2">Montos en USD. Presupuestos y notas de entrega no son ventas facturadas.
+                        Cuentas por cobrar muestra saldo actual de las facturas del rango; inventario muestra existencias actuales.</small>
                     <!-- Tabla de resultados -->
                     <div class="table-responsive mb-4">
                         <table class="table table-hover align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Fecha</th>
-                                    <th>Documento</th>
-                                    <th>Número</th>
-                                    <th>Cliente/Empresa</th>
-                                    <th>Usuario</th>
-                                    <th>Monto</th>
-                                    <th>Acciones</th>
-                                </tr>
-                            </thead>
+                            <thead id="thead_reportes"></thead>
                             <tbody id="tbody_reportes">
-                                <!-- Resultados dinámicos -->
-                                <tr>
-                                    <td>2025-07-30</td>
-                                    <td>Factura</td>
-                                    <td>F-0001</td>
-                                    <td>Juan Pérez</td>
-                                    <td>admin</td>
-                                    <td>$120.00</td>
-                                    <td>
-                                        <button class="btn btn-sm btn-outline-info" title="Ver Detalle"><i class="fas fa-eye"></i></button>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>2025-07-29</td>
-                                    <td>Presupuesto</td>
-                                    <td>P-0023</td>
-                                    <td>Empresa XYZ</td>
-                                    <td>vendedor1</td>
-                                    <td>$350.00</td>
-                                    <td>
-                                        <button class="btn btn-sm btn-outline-info" title="Ver Detalle"><i class="fas fa-eye"></i></button>
-                                    </td>
-                                </tr>
+                                <tr><td>Abra la sección para consultar los registros.</td></tr>
                             </tbody>
                         </table>
                     </div>
+                    <div id="paginacion_reportes" class="d-flex gap-2 mb-3"></div>
                     <!-- Reportes financieros -->
                     <div class="row mb-4">
                         <div class="col-md-4">
                             <div class="card text-center">
-                                <div class="card-header">Total del Día</div>
+                                <div class="card-header">Facturado hoy</div>
                                 <div class="card-body">
-                                    <h3 id="reporte_total_dia">$1,250.00</h3>
-                                    <small class="text-muted">Ventas, ingresos y egresos</small>
+                                    <h3 id="reporte_total_dia">—</h3>
+                                    <small class="text-muted">Facturas vigentes, USD</small>
                                 </div>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="card text-center">
-                                <div class="card-header">Total del Mes</div>
+                                <div class="card-header">Facturado este mes</div>
                                 <div class="card-body">
-                                    <h3 id="reporte_total_mes">$32,500.00</h3>
-                                    <small class="text-muted">Ventas, ingresos y egresos</small>
+                                    <h3 id="reporte_total_mes">—</h3>
+                                    <small class="text-muted">Facturas vigentes, USD</small>
                                 </div>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="card text-center">
-                                <div class="card-header">Total del Año</div>
+                                <div class="card-header">Facturado este año</div>
                                 <div class="card-body">
-                                    <h3 id="reporte_total_anio">$210,000.00</h3>
-                                    <small class="text-muted">Ventas, ingresos y egresos</small>
+                                    <h3 id="reporte_total_anio">—</h3>
+                                    <small class="text-muted">Facturas vigentes, USD</small>
                                 </div>
                             </div>
                         </div>
@@ -2207,9 +2320,13 @@ if (!extension_loaded('pdo_mysql')) {
             <div class="content-card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h4 class="mb-0">Libro Diario</h4>
-                    <button class="btn btn-outline-danger" id="exportar_diario_pdf"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+                    <div><button type="button" id="sincronizar_finanzas" class="btn btn-outline-primary">Sincronizar históricos</button>
+                    <button type="button" class="btn btn-outline-danger" id="exportar_diario_pdf" disabled><i class="fas fa-file-pdf"></i> Imprimir / PDF</button></div>
                 </div>
                 <div class="card-body">
+                    <div id="finanzas_error" class="alert alert-danger" hidden></div>
+                    <p class="text-muted">Partida doble en USD. Los automáticos de ventas, compras y cobros no se editan ni eliminan.
+                        Corregir o anular registros manuales conserva auditoría. Una compra no implica pago al proveedor.</p>
                     <!-- Filtros -->
                     <form class="row g-3 mb-3" id="filtro_diario_form">
                         <div class="col-md-3">
@@ -2226,6 +2343,7 @@ if (!extension_loaded('pdo_mysql')) {
                     </form>
                     <!-- Formulario de asiento -->
                     <form class="row g-3 mb-4" id="form_asiento">
+                        <div id="asiento_edicion" class="alert alert-info" hidden></div>
                         <div class="col-md-2">
                             <label class="form-label">Fecha</label>
                             <input type="date" class="form-control" id="asiento_fecha" required>
@@ -2233,21 +2351,21 @@ if (!extension_loaded('pdo_mysql')) {
                         <div class="col-md-2">
                             <label class="form-label">Tipo</label>
                             <select class="form-select" id="asiento_tipo" required>
-                                <option value="DEBITO">Débito</option>
-                                <option value="CREDITO">Crédito</option>
+                                <option value="ingreso">Ingreso</option>
+                                <option value="egreso">Egreso</option>
+                                <option value="transferencia">Transferencia</option>
+                                <option value="ajuste">Ajuste</option>
                             </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Descripción</label>
-                            <input type="text" class="form-control" id="asiento_descripcion" required>
+                            <input type="text" class="form-control" id="asiento_descripcion" minlength="2" maxlength="255" required>
                         </div>
-                        <div class="col-md-2">
-                            <label class="form-label">Monto</label>
-                            <input type="number" class="form-control" id="asiento_monto" min="0.01" step="0.01" required>
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button type="submit" class="btn btn-success w-100"><i class="fas fa-plus"></i> Registrar</button>
-                        </div>
+                        <div class="col-12 table-responsive"><table class="table"><thead><tr><th>Cuenta</th><th>Debe USD</th><th>Haber USD</th><th></th></tr></thead>
+                            <tbody id="asiento_lineas"></tbody></table></div>
+                        <div class="col-12"><button type="button" id="agregar_linea_asiento" class="btn btn-outline-secondary">Agregar línea</button>
+                            <button type="submit" id="guardar_asiento" class="btn btn-success" disabled>Registrar asiento</button>
+                            <button type="button" id="cancelar_asiento" class="btn btn-secondary" hidden>Cancelar edición</button></div>
                     </form>
                     <!-- Tabla libro diario -->
                     <div class="table-responsive mb-4">
@@ -2259,7 +2377,8 @@ if (!extension_loaded('pdo_mysql')) {
                                     <th>Usuario</th>
                                     <th>Tipo</th>
                                     <th>Descripción</th>
-                                    <th>Monto</th>
+                                    <th>Debe USD</th>
+                                    <th>Haber USD</th>
                                     <th>Acciones</th>
                                 </tr>
                             </thead>
@@ -2268,13 +2387,14 @@ if (!extension_loaded('pdo_mysql')) {
                             </tbody>
                         </table>
                     </div>
+                    <div id="paginacion_diario" class="d-flex gap-2"></div>
                 </div>
             </div>
 
             <div class="content-card mt-4">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h4 class="mb-0">Libro Mayor</h4>
-                    <button class="btn btn-outline-danger" id="exportar_mayor_pdf"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+                    <button type="button" class="btn btn-outline-danger" id="exportar_mayor_pdf" disabled><i class="fas fa-file-pdf"></i> Imprimir / PDF</button>
                 </div>
                 <div class="card-body">
                     <!-- Filtros -->
@@ -2296,18 +2416,10 @@ if (!extension_loaded('pdo_mysql')) {
                         <table class="table table-bordered align-middle">
                             <thead>
                                 <tr>
-                                    <th>Débitos</th>
-                                    <th>Créditos</th>
-                                    <th>Saldo</th>
+                                    <th>Cuenta</th><th>Nombre</th><th>Saldo inicial</th><th>Debe</th><th>Haber</th><th>Saldo deudor / acreedor (-)</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                <tr>
-                                    <td id="mayor_debitos">$0.00</td>
-                                    <td id="mayor_creditos">$0.00</td>
-                                    <td id="mayor_saldo">$0.00</td>
-                                </tr>
-                            </tbody>
+                            <tbody id="tbody_libro_mayor"><tr><td colspan="6">Abra Finanzas para consultar.</td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -2405,6 +2517,22 @@ if (!extension_loaded('pdo_mysql')) {
                                         <option value="">No Aplica</option>
                                     </select>
                                 </div>
+
+                                <fieldset class="form-group mb-3">
+                                    <legend class="form-label fs-6">Género para redacción (opcional)</legend>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="genero_cliente" id="genero_cliente_femenino" value="femenino">
+                                        <label class="form-check-label" for="genero_cliente_femenino">Femenino</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="genero_cliente" id="genero_cliente_masculino" value="masculino">
+                                        <label class="form-check-label" for="genero_cliente_masculino">Masculino</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="genero_cliente" id="genero_cliente_sin_especificar" value="" checked>
+                                        <label class="form-check-label" for="genero_cliente_sin_especificar">Sin especificar</label>
+                                    </div>
+                                </fieldset>
                                 
                                 <div class="form-group mb-3">
                                     <label class="form-label">Notas Adicionales</label>
@@ -2467,6 +2595,26 @@ if (!extension_loaded('pdo_mysql')) {
             <div class="modal-body" id="detalle_documento_body">
                 <!-- Detalle dinámico -->
             </div>
+            <form id="form_abono_factura" class="px-3 pb-3 d-none">
+                <h6>Registrar abono en USD</h6>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label" for="abono_monto">Monto USD</label>
+                        <input type="number" class="form-control" id="abono_monto" min="0.01" step="0.01" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="abono_forma">Forma de pago</label>
+                        <select class="form-select" id="abono_forma" required></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="abono_referencia">Referencia</label>
+                        <input type="text" class="form-control" id="abono_referencia" maxlength="60">
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-success w-100" id="guardar_abono">Abonar</button>
+                    </div>
+                </div>
+            </form>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-primary" id="btn_reimprimir_documento"><i class="fas fa-print me-1"></i> Reimprimir Documento</button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
@@ -2521,22 +2669,27 @@ if (!extension_loaded('pdo_mysql')) {
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
-            <input type="hidden" id="seguimiento_idx">
+            <input type="hidden" id="seguimiento_documento_id">
+            <div id="seguimiento_factura" class="mb-3 fw-bold"></div>
+            <div id="seguimiento_historial" class="mb-3" aria-live="polite"></div>
+            <fieldset id="seguimiento_campos">
             <div class="mb-3">
-            <label class="form-label">Fecha de Llamada/Seguimiento</label>
+            <label class="form-label" for="seguimiento_fecha">Fecha de Llamada/Seguimiento</label>
             <input type="date" class="form-control" id="seguimiento_fecha" required>
             </div>
             <div class="mb-3">
-            <label class="form-label">Observaciones</label>
-            <textarea class="form-control" id="seguimiento_observaciones" rows="2" required></textarea>
+            <label class="form-label" for="seguimiento_observaciones">Observaciones</label>
+            <textarea class="form-control" id="seguimiento_observaciones" rows="2" maxlength="5000" required></textarea>
             </div>
             <div class="mb-3">
-            <label class="form-label">Nuevo Plazo (opcional)</label>
+            <label class="form-label" for="seguimiento_nuevo_plazo">Promesa de pago (opcional)</label>
             <input type="date" class="form-control" id="seguimiento_nuevo_plazo">
+            <small class="text-muted">Se registra en el historial sin cambiar el vencimiento original.</small>
             </div>
+            </fieldset>
         </div>
         <div class="modal-footer">
-            <button type="submit" class="btn btn-primary">Guardar Seguimiento</button>
+            <button type="submit" class="btn btn-primary" id="guardar_seguimiento_cobro">Guardar Seguimiento</button>
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         </div>
         </form>
@@ -2623,6 +2776,21 @@ if (!extension_loaded('pdo_mysql')) {
                     <option value="concubinato">Concubinato</option>
                     </select>
                 </div>
+                <fieldset class="form-group mb-3">
+                    <legend class="form-label fs-6">Género para redacción (opcional)</legend>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="edit_genero_cliente" id="edit_genero_cliente_femenino" value="femenino">
+                        <label class="form-check-label" for="edit_genero_cliente_femenino">Femenino</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="edit_genero_cliente" id="edit_genero_cliente_masculino" value="masculino">
+                        <label class="form-check-label" for="edit_genero_cliente_masculino">Masculino</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="edit_genero_cliente" id="edit_genero_cliente_sin_especificar" value="" checked>
+                        <label class="form-check-label" for="edit_genero_cliente_sin_especificar">Sin especificar</label>
+                    </div>
+                </fieldset>
                 <div class="form-group mb-3">
                     <label class="form-label">Notas Adicionales</label>
                     <textarea class="form-control" id="edit_cliente_notas" rows="3"></textarea>
@@ -2639,6 +2807,27 @@ if (!extension_loaded('pdo_mysql')) {
     </div>
     </div>
 
+    <div class="modal fade" id="detalleConstanciaModal" tabindex="-1" aria-labelledby="detalleConstanciaModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 id="detalleConstanciaModalLabel" class="modal-title">Detalle de la Carta</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="detalle_constancia_datos"></p>
+                    <p id="detalle_constancia_aviso" class="text-muted"></p>
+                    <div id="detalle_constancia_contenido" style="white-space:pre-wrap"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="editar_constancia_consulta" class="btn btn-outline-primary">Editar en formulario</button>
+                    <button type="button" id="reimprimir_constancia_consulta" class="btn btn-primary"><i class="fas fa-print"></i> Reimprimir</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Detalle Producto/Servicio -->
     <div class="modal fade" id="detalleProductoModal" tabindex="-1" aria-labelledby="detalleProductoModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg">
@@ -2650,7 +2839,7 @@ if (!extension_loaded('pdo_mysql')) {
             <div class="modal-body">
                 <div class="row">
                 <div class="col-md-4 text-center">
-                    <img id="detalle_img" src="" alt="Imagen producto" class="img-fluid mb-3" style="max-height:180px;">
+                    <img id="detalle_img" alt="Imagen producto" class="img-fluid mb-3" style="max-height:180px;" hidden>
                 </div>
                 <div class="col-md-8">
                     <ul class="list-group list-group-flush">
@@ -2713,7 +2902,7 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Nombre</label>
-                                    <input type="text" class="form-control" id="edit_nombre_producto" required>
+                                    <input type="text" class="form-control" id="edit_nombre_producto" minlength="2" maxlength="150" required>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Descripción</label>
@@ -2721,20 +2910,21 @@ if (!extension_loaded('pdo_mysql')) {
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Stock</label>
-                                    <input type="number" class="form-control" id="edit_stock_producto" min="0">
+                                    <input type="number" class="form-control" id="edit_stock_producto" min="0" readonly>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Proveedor</label>
-                                    <input type="text" class="form-control" id="edit_proveedor_producto">
+                                    <input type="text" class="form-control" id="edit_proveedor_producto" list="datalist_edit_proveedores">
+                                    <datalist id="datalist_edit_proveedores"></datalist>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Categoría</label>
-                                    <input type="text" class="form-control" id="edit_categoria_producto">
+                                    <input type="text" class="form-control" id="edit_categoria_producto" readonly>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Código de Barras</label>
                                     <div class="input-group">
-                                        <input type="text" class="form-control" id="edit_barras_producto" placeholder="Escanea o escribe el código">
+                                        <input type="text" class="form-control" id="edit_barras_producto" maxlength="50" placeholder="Escanea o escribe el código">
                                         <button type="button" class="btn btn-outline-secondary" id="btn_scan_barcode_edit" title="Escanear código de barras (futuro)"><i class="fas fa-barcode"></i></button>
                                     </div>
                                 </div>
@@ -2742,27 +2932,29 @@ if (!extension_loaded('pdo_mysql')) {
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label class="form-label">Precio Detal ($)</label>
-                                    <input type="number" class="form-control" id="edit_precio_detal_producto" step="0.01" min="0">
+                                    <input type="number" class="form-control" id="edit_precio_detal_producto" step="0.0001" min="0">
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Precio Mayor ($)</label>
-                                    <input type="number" class="form-control" id="edit_precio_mayor_producto" step="0.01" min="0">
+                                    <input type="number" class="form-control" id="edit_precio_mayor_producto" step="0.0001" min="0">
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Precio Mayor-Mayor ($)</label>
-                                    <input type="number" class="form-control" id="edit_precio_mmayor_producto" step="0.01" min="0">
+                                    <input type="number" class="form-control" id="edit_precio_mmayor_producto" step="0.0001" min="0">
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Observaciones</label>
-                                    <textarea class="form-control" id="edit_observaciones_producto" rows="2"></textarea>
+                                    <textarea class="form-control" id="edit_observaciones_producto" rows="2" disabled></textarea>
+                                    <small class="text-muted">Las observaciones aún no están disponibles.</small>
                                 </div>
                                 <!-- Imagen Preview y Selector -->
                                 <div class="form-group mb-3 text-center">
-                                    <img id="edit_img_preview" src="" alt="Imagen del producto" style="max-width: 200px; max-height: 200px; display: block; margin: 0 auto 10px; border-radius: 8px; border: 1px solid #ddd; object-fit: cover;">
+                                    <img id="edit_img_preview" alt="Imagen del producto" style="max-width: 200px; max-height: 200px; margin: 0 auto 10px; border-radius: 8px; border: 1px solid #ddd; object-fit: cover;" hidden>
                                     <div class="input-group mt-2">
-                                        <input type="file" class="form-control" id="edit_img_producto" accept="image/*">
-                                        <button type="button" class="btn btn-outline-secondary" id="btn_camera_edit" title="Tomar foto (futuro)"><i class="fas fa-camera"></i></button>
+                                        <input type="file" class="form-control" id="edit_img_producto" accept="image/jpeg,image/png,image/webp,image/gif">
+                                        <button type="button" class="btn btn-outline-secondary" id="btn_camera_edit" title="Tomar foto (futuro)" disabled><i class="fas fa-camera"></i></button>
                                     </div>
+                                    <small class="text-muted">JPEG, PNG, GIF o WebP; máximo 5 MB. Sin seleccionar un archivo se conserva la imagen actual.</small>
                                     <input type="hidden" id="edit_img_url_producto">
                                 </div>
                             </div>
@@ -2967,51 +3159,6 @@ if (!extension_loaded('pdo_mysql')) {
     </div>
     </div>
 
-    <!-- Modal cargar Factura Pendiente-->
-    <div class="modal fade" id="modalBuscarFacturaCobro" tabindex="-1" aria-labelledby="modalBuscarFacturaCobroLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-        <div class="modal-header">
-            <h5 class="modal-title" id="modalBuscarFacturaCobroLabel">Buscar Factura/Nota Pendiente</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body">
-            <form class="row g-3 mb-3" id="form_buscar_factura_cobro">
-                <div class="col-md-4">
-                    <label class="form-label">Desde</label>
-                    <input type="date" class="form-control" id="buscar_cobro_desde">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Hasta</label>
-                    <input type="date" class="form-control" id="buscar_cobro_hasta">
-                </div>
-                <div class="col-md-4 d-flex align-items-end">
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search me-1"></i> Buscar</button>
-                </div>
-            </form>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
-                    <thead>
-                        <tr>
-                            <th>Tipo</th>
-                            <th>Número</th>
-                            <th>Cliente</th>
-                            <th>Usuario</th>
-                            <th>Fecha</th>
-                            <th>Monto</th>
-                            <th>Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbody_buscar_factura_cobro">
-                        <!-- Resultados -->
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        </div>
-    </div>
-    </div>
-
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay d-none">
         <div class="loader"></div>
@@ -3059,10 +3206,12 @@ if (!extension_loaded('pdo_mysql')) {
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js"></script>
     <?php $v = 'v=20260815.1'; ?>
-    <script src="js/api.js?<?= $v ?>"></script>
+    <script src="js/vendor/jspdf.umd.min.js"></script>
+    <script src="js/api.js?v=<?= filemtime(__DIR__ . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'api.js') ?>"></script>
     <script src="js/buscador.js?<?= $v ?>"></script>
-    <script src="js/tablas.js?<?= $v ?>"></script>
-    <script src="js/script.js?<?= $v ?>"></script>
+    <script src="js/tablas.js?v=<?= filemtime(__DIR__ . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'tablas.js') ?>"></script>
+    <script src="js/script.js?v=<?= filemtime(__DIR__ . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'script.js') ?>"></script>
+    <script src="js/configuracion.js?v=<?= filemtime(__DIR__ . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'configuracion.js') ?>"></script>
 
     </body>
 </html>

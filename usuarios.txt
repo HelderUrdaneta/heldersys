@@ -1,0 +1,6 @@
+Usuario	                Contraseña
+Admin                   Admin123
+prueba_administrador	625432a258bdf34fcb579ec8d5d347883ff0
+prueba_vendedor	        12fe8e4cbe9db0c03437dd69a41905714cec
+prueba_cajero	        8d8e8f7f7184e118b0d028d1bd6577b021b2
+prueba_consulta	        d77ca02ff49100e85c233c0edfcf327375a4

@@ -130,8 +130,12 @@ INSERT INTO tipos_constancia (codigo, nombre, categoria, max_firmantes) VALUES
 ('concubinato','Constancia de Concubinato','comunal',5),
 ('aval_propiedad','Aval de Propiedad','comunal',5),
 ('libre','Constancia Libre','comunal',5),
+('constancia_comercial','Constancia Comercial','comercial',2),
 ('referencia_comercial','Referencia Comercial','comercial',2),
 ('constancia_trabajo','Constancia de Trabajo','comercial',2),
+('constancia_personal','Constancia Personal','personal',1),
+('buena_conducta','Constancia de Buena Conducta','personal',1),
+('constancia_trabajo_personal','Constancia de Trabajo Personal','personal',1),
 ('referencia_personal','Referencia Personal','personal',1);
 
 -- ---------- Cuentas contables base ----------
@@ -140,6 +144,7 @@ INSERT INTO cuentas_contables (codigo, nombre, tipo) VALUES
 ('1.1.02','Banco','activo'),
 ('1.1.03','Cuentas por Cobrar','activo'),
 ('1.1.04','Inventario','activo'),
+('1.1.05','IVA crédito fiscal','activo'),
 ('2.1.01','Cuentas por Pagar','pasivo'),
 ('2.1.02','IVA por Pagar','pasivo'),
 ('3.1.01','Capital','patrimonio'),
@@ -150,6 +155,7 @@ INSERT INTO cuentas_contables (codigo, nombre, tipo) VALUES
 
 -- ---------- Parametros ----------
 INSERT INTO parametros (clave, valor, descripcion, tipo_dato) VALUES
+ ('contabilidad_automatica','1','Contabilizar ventas, compras y cobros en USD','booleano'),
 ('iva_general','16.00','Alicuota general de IVA (%)','decimal'),
 ('constancia_pie','Realizado en Helder''s','Pie de pagina de constancias','texto'),
 ('constancia_qr_url','','URL base codificada en el QR de constancias','texto'),

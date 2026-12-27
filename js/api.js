@@ -39,7 +39,8 @@ const Api = (() => {
 
     async function peticion(metodo, ruta, cuerpo, opciones = {}) {
         const cabeceras = { 'Accept': 'application/json' };
-        if (cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
+        const formulario = cuerpo instanceof FormData;
+        if (cuerpo !== undefined && !formulario) cabeceras['Content-Type'] = 'application/json';
         const t = token();
         if (t) cabeceras['Authorization'] = `Bearer ${t}`;
 
@@ -48,7 +49,7 @@ const Api = (() => {
             respuesta = await fetch(`${BASE}${ruta}`, {
                 method: metodo,
                 headers: cabeceras,
-                body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined
+                body: cuerpo === undefined ? undefined : (formulario ? cuerpo : JSON.stringify(cuerpo))
             });
         } catch {
             const motivo = location.protocol === 'file:'

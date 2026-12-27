@@ -1,0 +1,4 @@
+Ahora despues de los cambios anteriores:
+Al agregar un producto individualmente en Registrar Producto a pesar de que dice que el producto fue agregado correctamente no lo guarda en la base de datos
+Puedes convertir el Input nombre del producto de la seccion de agregar factura y agregar producto  en un datalist similar a la busqueda de producto para que cargue los otros input con la información.
+Al momento de editar un producto agregado en la factura el modal de edicion no carga el nombre del proveedor ni el codigo de barra

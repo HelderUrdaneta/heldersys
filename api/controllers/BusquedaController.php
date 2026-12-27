@@ -40,6 +40,7 @@ final class BusquedaController
         $resultados = match ($tipo) {
             'cliente'         => $this->personas($termino, 'cliente'),
             'proveedor'       => $this->personas($termino, 'proveedor'),
+            'cliente_proveedor' => $this->personas($termino, 'cliente_proveedor'),
             'persona'         => $this->personas($termino, 'todas'),
             'consejo_comunal' => $this->organizaciones($termino, 'consejo_comunal'),
             'empresa'         => $this->organizaciones($termino, 'empresa'),
@@ -85,19 +86,27 @@ final class BusquedaController
         $join = match ($rol) {
             'cliente'   => 'JOIN clientes r ON r.persona_id = p.id AND r.activo = 1',
             'proveedor' => 'JOIN proveedores r ON r.persona_id = p.id AND r.activo = 1',
+            'cliente_proveedor' => 'LEFT JOIN clientes c ON c.persona_id = p.id AND c.activo = 1
+                                    LEFT JOIN proveedores pr ON pr.persona_id = p.id AND pr.activo = 1',
             default     => '',
         };
-        $columnaId = $rol === 'todas' ? 'NULL' : 'r.id';
+        $columnaId = match ($rol) {
+            'todas' => 'NULL',
+            'cliente_proveedor' => 'pr.id',
+            default => 'r.id',
+        };
+        $columnasRoles = $rol === 'cliente_proveedor' ? 'c.id AS cliente_id, pr.id AS proveedor_id,' : '';
+        $filtroRoles = $rol === 'cliente_proveedor' ? ' AND (c.id IS NOT NULL OR pr.id IS NOT NULL)' : '';
 
-        $sql = "SELECT p.id AS persona_id, $columnaId AS rol_id,
+        $sql = "SELECT p.id AS persona_id, $columnaId AS rol_id, $columnasRoles
                    p.tipo_documento, p.numero_documento,
                    CONCAT(p.tipo_documento, '-', p.numero_documento) AS documento,
                    p.nombre, p.telefono, p.correo,
                    COALESCE((SELECT d.calle FROM direcciones d WHERE d.persona_id = p.id AND d.activo = 1 ORDER BY d.creado_en DESC LIMIT 1), p.direccion) AS direccion,
-                   p.estado_civil
+                   p.estado_civil, p.genero
             FROM personas p
             $join
-            WHERE p.activo = 1 AND $condicion
+            WHERE p.activo = 1$filtroRoles AND $condicion
             ORDER BY p.nombre
             LIMIT " . self::LIMITE;
 
@@ -136,11 +145,14 @@ final class BusquedaController
         $patron = '%' . $termino . '%';
 
         $sql = 'SELECT a.id, a.codigo, a.tipo, a.nombre, a.descripcion, a.exento,
-                       a.tasa_iva_venta, a.stock_actual, a.maneja_stock, a.unidad_id,
+                       a.tasa_iva_compra, a.tasa_iva_venta, a.costo_promedio, d.letra AS departamento,
+                       a.stock_actual, a.maneja_stock, a.unidad_id,
+                       (SELECT cb1.codigo FROM articulo_codigos_barra cb1 WHERE cb1.articulo_id = a.id ORDER BY cb1.id LIMIT 1) AS codigo_barras,
                        MAX(CASE WHEN n.codigo = \'detal\'       THEN pv.precio END) AS precio_detal,
                        MAX(CASE WHEN n.codigo = \'mayor\'       THEN pv.precio END) AS precio_mayor,
                        MAX(CASE WHEN n.codigo = \'mayor_mayor\' THEN pv.precio END) AS precio_mayor_mayor
                 FROM articulos a
+                JOIN departamentos d ON d.id = a.departamento_id
                 LEFT JOIN v_precios_vigentes pv ON pv.articulo_id = a.id
                 LEFT JOIN niveles_precio n ON n.id = pv.nivel_precio_id
                 LEFT JOIN articulo_codigos_barra cb ON cb.articulo_id = a.id

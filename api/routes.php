@@ -14,7 +14,16 @@ use App\Controllers\AuthController;
 use App\Controllers\BusquedaController;
 use App\Controllers\CatalogosController;
 use App\Controllers\ClientesController;
+use App\Controllers\ComprasController;
+use App\Controllers\ConstanciasController;
+use App\Controllers\CuentasCobrarController;
+use App\Controllers\DocumentosVentaController;
 use App\Controllers\OrganizacionesController;
+use App\Controllers\PedidosProveedorController;
+use App\Controllers\UsuariosController;
+use App\Controllers\ConfiguracionController;
+use App\Controllers\FinanzasController;
+use App\Controllers\ReportesController;
 use App\Core\Router;
 
 /** @var Router $router */
@@ -24,6 +33,24 @@ $router->post('/auth/login',  [AuthController::class, 'login']);
 $router->post('/auth/logout', [AuthController::class, 'logout']);
 $router->get('/auth/perfil',  [AuthController::class, 'perfil']);
 $router->post('/auth/clave',  [AuthController::class, 'cambiarClave']);
+
+$router->get('/usuarios/roles', [UsuariosController::class, 'roles'], 'config.gestionar');
+$router->get('/usuarios', [UsuariosController::class, 'listar'], 'config.gestionar');
+$router->post('/usuarios', [UsuariosController::class, 'crear'], 'config.gestionar');
+$router->put('/usuarios/{id}', [UsuariosController::class, 'actualizar'], 'config.gestionar');
+$router->delete('/usuarios/{id}', [UsuariosController::class, 'desactivar'], 'config.gestionar');
+$router->post('/usuarios/{id}/activar', [UsuariosController::class, 'activar'], 'config.gestionar');
+$router->get('/configuracion/negocio', [ConfiguracionController::class, 'ver'], 'config.gestionar');
+$router->post('/configuracion/negocio', [ConfiguracionController::class, 'guardar'], 'config.gestionar');
+$router->get('/finanzas/cuentas', [FinanzasController::class, 'cuentas'], 'finanzas.ver');
+$router->get('/finanzas/diario', [FinanzasController::class, 'diario'], 'finanzas.ver');
+$router->get('/finanzas/mayor', [FinanzasController::class, 'mayor'], 'finanzas.ver');
+$router->post('/finanzas/asientos', [FinanzasController::class, 'crear'], 'finanzas.gestionar');
+$router->put('/finanzas/asientos/{id}', [FinanzasController::class, 'actualizar'], 'finanzas.gestionar');
+$router->post('/finanzas/asientos/{id}/anular', [FinanzasController::class, 'anular'], 'finanzas.gestionar');
+$router->post('/finanzas/sincronizar', [FinanzasController::class, 'sincronizar'], 'finanzas.gestionar');
+$router->get('/reportes', [ReportesController::class, 'listar'], 'reportes.ver');
+$router->get('/reportes/resumen', [ReportesController::class, 'resumen'], 'reportes.ver');
 
 // --- Catalogos ---
 $router->get('/catalogos',  [CatalogosController::class, 'todos']);
@@ -60,11 +87,34 @@ $router->post('/organizaciones/{id}/upload-logo', [OrganizacionesController::cla
 $router->get('/organizaciones/{id}/debug', [OrganizacionesController::class, 'debugRelations'], 'config.gestionar');
 $router->delete('/organizaciones/{id}',          [OrganizacionesController::class, 'desactivar'], 'config.gestionar');
 
+// --- Emision de constancias ---
+$router->post('/constancias', [ConstanciasController::class, 'crear'], 'constancias.emitir');
+$router->get('/constancias', [ConstanciasController::class, 'listar'], 'constancias.ver');
+$router->get('/constancias/{id}', [ConstanciasController::class, 'ver'], 'constancias.ver');
+$router->put('/constancias/{id}', [ConstanciasController::class, 'actualizar'], 'constancias.emitir');
+
+// --- Notas de entrega y presupuestos ---
+$router->post('/documentos-venta', [DocumentosVentaController::class, 'crear'], 'ventas.crear');
+$router->get('/documentos-venta', [DocumentosVentaController::class, 'listar'], 'ventas.ver');
+$router->get('/documentos-venta/{id}', [DocumentosVentaController::class, 'ver'], 'ventas.ver');
+$router->post('/documentos-venta/{id}/abonos', [DocumentosVentaController::class, 'abonar'], 'ventas.cobrar');
+
+// --- Cuentas por cobrar ---
+$router->get('/cuentas-por-cobrar', [CuentasCobrarController::class, 'listar'], 'cxc.ver');
+$router->get('/cuentas-por-cobrar/{id}', [DocumentosVentaController::class, 'verCobro'], 'cxc.ver');
+$router->post('/cuentas-por-cobrar/{id}/abonos', [DocumentosVentaController::class, 'abonar'], 'cxc.gestionar');
+$router->get('/cuentas-por-cobrar/{id}/seguimientos', [CuentasCobrarController::class, 'seguimientos'], 'cxc.ver');
+$router->post('/cuentas-por-cobrar/{id}/seguimientos', [CuentasCobrarController::class, 'crearSeguimiento'], 'cxc.gestionar');
+
 // --- Inventario ---
+$router->post('/pedidos-proveedor',          [PedidosProveedorController::class, 'crear'], 'inventario.gestionar');
+$router->get('/pedidos-proveedor/{id}',      [PedidosProveedorController::class, 'ver'],   'inventario.ver');
+$router->post('/compras',                   [ComprasController::class, 'crear'],           'inventario.gestionar');
 $router->get('/articulos',                  [ArticulosController::class, 'listar'],      'inventario.ver');
 $router->get('/articulos/alertas',          [ArticulosController::class, 'alertas'],     'inventario.ver');
 $router->get('/articulos/{id}',             [ArticulosController::class, 'ver'],         'inventario.ver');
 $router->post('/articulos',                 [ArticulosController::class, 'crear'],       'inventario.gestionar');
 $router->put('/articulos/{id}',             [ArticulosController::class, 'actualizar'],  'inventario.gestionar');
+$router->post('/articulos/{id}',            [ArticulosController::class, 'actualizar'],  'inventario.gestionar');
 $router->post('/articulos/{id}/ajuste',     [ArticulosController::class, 'ajustarStock'],'inventario.gestionar');
 $router->delete('/articulos/{id}',          [ArticulosController::class, 'desactivar'],  'inventario.gestionar');
